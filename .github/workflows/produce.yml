@@ -1,0 +1,37 @@
+name: Produce a video
+# Renders the next queued room (or a /redo), checks it, uploads it PRIVATE and opens a review issue.
+on:
+  workflow_dispatch:
+    inputs:
+      project: {description: "Project id (empty = next in the queue)", required: false, default: ""}
+      redo: {description: "still | audio | title | thumbnail | all (empty = new video)", required: false, default: ""}
+  schedule:
+    - cron: "17 */6 * * *"      # backup: picks up the queue if a dispatch was missed
+permissions:
+  contents: write
+  issues: write
+  actions: write
+concurrency:
+  group: produce
+  cancel-in-progress: false
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      GITHUB_TOKEN: ${{ github.token }}
+      WORK_DIR: /mnt/ambience
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with: {media: "true"}
+      - name: Produce
+        env:
+          PROJECT: ${{ inputs.project }}
+          REDO: ${{ inputs.redo }}
+        run: python run.py produce --project "$PROJECT" --redo "$REDO"

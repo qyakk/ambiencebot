@@ -1,0 +1,34 @@
+name: Commands
+# Your replies on issues: /go, /approve, /reject, /title N, /thumb N, /redo ..., /verify ..., /status.
+# Only the repo owner's comments are read; everyone else is ignored.
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  issues: write
+  actions: write
+concurrency:
+  group: commands
+  cancel-in-progress: false
+jobs:
+  command:
+    if: >-
+      github.event.comment.user.login == github.repository_owner &&
+      startsWith(github.event.comment.body, '/') &&
+      !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      GITHUB_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      COMMENT_BODY: ${{ github.event.comment.body }}
+      COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: python run.py command

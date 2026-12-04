@@ -1,0 +1,40 @@
+# Long Night Inn - pipeline settings. No secrets here: keys live in GitHub Secrets.
+channel: "Long Night Inn"
+channel_check: "long night"          # the YouTube login must belong to a channel whose name contains this
+public_repo: qyakk/ambiencebot
+vault_repo: qyakk/ambiencebot-vault   # private: data, audio library, stills, encrypted YouTube login
+tz: America/New_York
+publish_slots: ["Mon 19:30", "Wed 19:30", "Fri 19:30"]
+lead_days_min: 1                     # never schedule a video less than a day ahead
+
+video:
+  length_h: 3                        # 1 or 3 for now; 8 and 10 once 10 videos pass QC with no manual fixes
+  width: 1920
+  height: 1080
+  fps: 30
+  tile_seconds: 300
+  encoder: libx264                   # GitHub's runners have no GPU
+  crf: 20
+  x264_preset: medium
+
+images:
+  model: openai/gpt-image-2.5
+  size: "1792x1024"
+  candidates: 3
+
+llm:
+  model: openai/gpt-6-luna
+  fallbacks: [z-ai/glm-5.2, openai/gpt-6.1-terra, cohere/command-a]
+
+ideas_per_batch: 10
+concept_cooldown_days: 21
+min_axis_difference: 2
+max_review_open: 3                   # stop producing when this many videos wait for your review
+
+youtube:
+  category_id: "24"
+  oauth_redirect: "https://qyakk.github.io/sixstartimes/oauth.html"   # same page and OAuth client as gta6bot
+  playlists: {}                      # pillar -> playlist id, filled in once the playlists exist
+
+notify:
+  ntfy_server: "https://ntfy.sh"     # topic comes from the NTFY_TOPIC secret (optional)

@@ -1,0 +1,32 @@
+name: YouTube login
+# One-time. 1) Open https://qyakk.github.io/sixstartimes/oauth.html, click Connect YouTube and choose LONG NIGHT INN.
+# 2) Copy the code it shows. 3) Here: Run workflow, paste the code, Run.
+# The login is checked against the channel name and saved encrypted in the private vault, never in this repo.
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "Code from the sign-in page"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: commands
+  cancel-in-progress: false
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Save the login
+        env:
+          LOGIN_CODE: ${{ inputs.code }}
+        run: python run.py yt-login
+      - name: Check it works
+        run: python run.py yt-check

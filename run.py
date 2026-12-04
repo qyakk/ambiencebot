@@ -1,0 +1,96 @@
+"""Entry point for every workflow: python run.py <command>. Clones the private vault first and saves it back after."""
+import argparse
+import os
+import sys
+
+from ambience import pipeline, vault, youtube
+from ambience.common import log
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("ideas")
+    pr = sub.add_parser("produce")
+    pr.add_argument("--project", default="")
+    pr.add_argument("--redo", default="")
+    sub.add_parser("command")      # reads ISSUE, COMMENT_BODY, COMMENT_AUTHOR from the environment
+    sub.add_parser("daily")
+    sub.add_parser("yt-login")     # reads LOGIN_CODE
+    sub.add_parser("yt-check")
+    sub.add_parser("setup")        # creates the releases and checks every secret
+    a = ap.parse_args()
+
+    if a.cmd == "setup":
+        return setup()
+
+    vault.clone()
+    msg = f"{a.cmd}"
+    try:
+        if a.cmd == "ideas":
+            pipeline.ideas()
+        elif a.cmd == "produce":
+            pipeline.produce(a.project or None, a.redo or None)
+            msg = f"produce {a.project or 'next'} {a.redo}".strip()
+        elif a.cmd == "command":
+            pipeline.command(int(os.environ["ISSUE"]), os.environ.get("COMMENT_BODY", ""),
+                             os.environ.get("COMMENT_AUTHOR", ""))
+            msg = f"command on #{os.environ['ISSUE']}"
+        elif a.cmd == "daily":
+            pipeline.daily()
+        elif a.cmd == "yt-login":
+            youtube.login(os.environ["LOGIN_CODE"])
+            msg = "Save YouTube login (encrypted)"
+        elif a.cmd == "yt-check":
+            youtube.check()
+    finally:
+        try:
+            vault.commit(msg)
+        except Exception as ex:
+            log.error("Vault not saved: %s", ex)
+            sys.exit(1)
+
+
+def setup():
+    """One-time check: every secret works, and the release 'folders' exist. Prints a checklist."""
+    import requests
+    from ambience import gh
+    ok = True
+
+    def line(good, text):
+        nonlocal ok
+        ok &= good
+        print(("OK    " if good else "FIX   ") + text)
+
+    try:
+        vault.clone()
+        line(True, "VAULT_TOKEN: the private vault can be read and written")
+        for tag in ("audio-inbox", "audio-library", "stills"):
+            gh.release(tag)
+        line(True, "Vault releases ready: audio-inbox (drop recordings here), audio-library, stills")
+    except BaseException as ex:
+        line(False, f"VAULT_TOKEN: {ex}")
+    try:
+        gh.release("previews", vault=False)
+        line(True, "Previews release ready in this repo")
+    except Exception as ex:
+        line(False, f"Previews release: {ex}")
+    key = os.environ.get("XKIRO_API_KEY", "")
+    if key:
+        r = requests.get("https://api.xkiro.com/v1/models", headers={"Authorization": f"Bearer {key}"}, timeout=60)
+        line(r.status_code == 200, f"XKIRO_API_KEY: {'works' if r.status_code == 200 else r.status_code}")
+    else:
+        line(False, "XKIRO_API_KEY is missing")
+    line(bool(os.environ.get("YT_CLIENT_ID")) and bool(os.environ.get("YT_CLIENT_SECRET")),
+         "YT_CLIENT_ID and YT_CLIENT_SECRET are set")
+    try:
+        youtube.check()
+        line(True, "YouTube login works")
+    except BaseException as ex:
+        line(False, f"YouTube login: {ex} (run the YouTube login workflow)")
+    print("\nAll set." if ok else "\nFix the FIX lines, then run this again.")
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

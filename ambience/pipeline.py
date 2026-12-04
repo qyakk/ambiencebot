@@ -1,0 +1,436 @@
+"""The pipeline: weekly ideas -> /go -> produce one video -> private upload -> review issue -> /approve schedules it."""
+import datetime as dt
+import json
+import random
+import subprocess
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from . import audio, gh, images, llm, metadata, notify, scenes, thumbs, youtube
+from .common import DATA, TOOLS, WORK, Stop, iso, load, log, now, project_dir, projects, save, save_projects, settings
+
+sys.path.insert(0, str(TOOLS))
+COMMANDS = """**Reply with one of these:**
+- `/approve` schedules it for the next free slot ({slot} ET)
+- `/approve 2026-12-16 19:30` schedules it for that time (ET)
+- `/title 2` or `/thumb 3` switches to another option
+- `/redo still`, `/redo audio`, `/redo title` or `/redo thumbnail` makes that part again
+- `/reject` deletes the private video"""
+
+
+# ---------------------------------------------------------------- scheduling
+def _ts(s: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def next_slot(ps: dict) -> dt.datetime:
+    s = settings()
+    tz = ZoneInfo(s["tz"])
+    taken = {p.get("publish_at") for p in ps.values()}
+    start = now().astimezone(tz) + dt.timedelta(days=s["lead_days_min"])
+    for day in range(60):
+        d = (start + dt.timedelta(days=day)).date()
+        for slot in s["publish_slots"]:
+            dow, hm = slot.split()
+            if d.strftime("%a") != dow:
+                continue
+            h, m = map(int, hm.split(":"))
+            t = dt.datetime.combine(d, dt.time(h, m), tz)
+            if t > start and iso(t) not in taken:
+                return t
+    raise RuntimeError("no free slot in the next 60 days")
+
+
+# ---------------------------------------------------------------- ideas
+def ideas():
+    s = settings()
+    old = load("ideas.json", {})
+    if old.get("issue") and old.get("state") == "open":
+        gh.close(old["issue"], "A new batch is up, so this one is closed.")
+    ps = projects()
+    tz = ZoneInfo(s["tz"])
+    month = now().astimezone(tz).month
+    cutoff = now() - dt.timedelta(days=s["concept_cooldown_days"])
+    busy = {p["concept"] for p in ps.values() if _ts(p["created"]) > cutoff} | {q["concept"] for q in load("queue.json", [])}
+    pool = [c for c in scenes.CONCEPTS if c["code"] not in busy and month in c.get("months", range(1, 13))]
+    if len(pool) < 3:   # everything used recently: allow new versions of older rooms
+        pool = [c for c in scenes.CONCEPTS if month in c.get("months", range(1, 13))]
+    rng = random.Random(now().strftime("%Y-%W"))
+    rng.shuffle(pool)
+    pool.sort(key=lambda c: 0 if len(c.get("months", range(12))) <= 4 else 1)   # in-season rooms first
+    avoid = [p["axes"] for p in ps.values()]
+    items = []
+    for i, c in enumerate(pool[: s["ideas_per_batch"]], 1):
+        ax = scenes.pick_axes(c, rng, avoid, s["min_axis_difference"])
+        avoid.append(ax)
+        items.append({"n": i, "concept": c["code"], "axes": ax, "length_h": s["video"]["length_h"]})
+    lines = [f"{len(items)} rooms for the coming weeks. Pick the ones to make; they render one at a time and each comes "
+             f"back to you as a private video before anything is scheduled.\n"]
+    for it in items:
+        c = scenes.concept(it["concept"])
+        a = it["axes"]
+        lines.append(f"{it['n']}. **{c['place']}** ({c['code']}, {c['pillar']}): {a['weather']}, {a['time']}, "
+                     f"{a['camera']}, {a['palette']} · {it['length_h']} h")
+    lines.append("\n**Reply** `/go 1 3 5` to make those, or `/go all`.")
+    n = gh.issue(f"Ideas for the week of {now().astimezone(tz):%b %d}", "\n".join(lines), labels=["ideas"])
+    save("ideas.json", {"issue": n, "state": "open", "items": items, "created": iso(now())})
+    notify.ping("New ideas to pick", "Reply /go with the numbers you want.", f"https://github.com/{s['public_repo']}/issues/{n}")
+
+
+def go(issue: int, args: list[str]):
+    b = load("ideas.json", {})
+    if b.get("issue") != issue:
+        gh.comment(issue, "That isn't the current ideas batch.")
+        return
+    nums = {it["n"] for it in b["items"]} if (not args or args[0] == "all") else {int(a) for a in args if a.isdigit()}
+    q = load("queue.json", [])
+    picked = [it for it in b["items"] if it["n"] in nums]
+    q += [{"concept": it["concept"], "axes": it["axes"], "length_h": it["length_h"]} for it in picked]
+    save("queue.json", q)
+    b["state"] = "closed"
+    save("ideas.json", b)
+    gh.close(issue, f"Queued {len(picked)} video(s). The first one starts rendering now; you'll get a review issue for each.")
+    gh.dispatch("produce.yml")
+
+
+# ---------------------------------------------------------------- one video
+def _pick_still(cands: list[Path]) -> int:
+    from PIL import Image
+    import io
+    jpgs = []
+    for p in cands:
+        im = Image.open(p).convert("RGB")
+        im.thumbnail((768, 432))
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=80)
+        jpgs.append(b.getvalue())
+    out = llm.chat("These are candidate stills for a calm ambience video (numbered in order, starting at 1). Pick the best "
+                   "one: photorealistic, no text or letters, no people or hands, no warped lines or melted objects, a clear "
+                   'calm composition. Return JSON {"best": n, "reason": "..."}', images=jpgs, temperature=0.2)
+    try:
+        return max(0, min(len(cands) - 1, int(out["best"]) - 1))
+    except Exception:
+        return 0
+
+
+def _zones(still: Path, effect: str) -> dict:
+    from PIL import Image
+    import io
+    im = Image.open(still).convert("RGB")
+    im.thumbnail((1024, 576))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=85)
+    out = llm.chat("Find these regions in the image and give each as [x0, y0, x1, y1] fractions of width and height "
+                   "(0 = left/top, 1 = right/bottom), or null if absent: fire (the flames only), window (the glass you can "
+                   'see outside through), candle (the flame). Return JSON {"fire": ..., "window": ..., "candle": ...}',
+                   images=[b.getvalue()], temperature=0.1) or {}
+    ok = lambda v: isinstance(v, list) and len(v) == 4 and all(isinstance(x, (int, float)) for x in v) and v[2] > v[0] and v[3] > v[1]
+    z = {k: [max(0.0, min(1.0, float(x))) for x in v] for k, v in out.items() if k in ("fire", "window", "candle") and ok(v)}
+    if not z.get("fire") and effect == "embers":
+        z["fire"] = [0.38, 0.55, 0.62, 0.85]
+    return z
+
+
+def _manifest(p: dict, c: dict, still: Path, w: Path, audio_block: dict, used: list[dict]) -> dict:
+    s = settings()
+    z = p.get("zones", {})
+    eff = c["effect"]
+    if eff == "embers":
+        f = z["fire"]
+        parts = {"type": "embers", "count": 90, "color": [255, 150, 60],
+                 "area": [f[0], max(0.0, f[1] - 0.3), f[2], f[3]]}
+    elif eff in ("snow", "rain"):
+        area = z.get("window") or [0, 0, 1, 1]
+        parts = {"type": eff, "count": 220 if eff == "snow" else 260,
+                 "color": [235, 240, 250] if eff == "snow" else [200, 210, 230], "area": area}
+    else:
+        parts = {"type": "dust", "count": 60, "color": [255, 230, 180], "area": [0.1, 0.1, 0.9, 0.9]}
+    parts["seed"] = p["seed"]
+    src = z.get("fire") or z.get("candle")
+    flick = {"amount": 0.0}
+    if src:
+        cx, cy = (src[0] + src[2]) / 2, (src[1] + src[3]) / 2
+        r = max(0.25, min(0.6, 1.8 * max(src[2] - src[0], src[3] - src[1])))
+        flick = {"amount": 0.05 if z.get("fire") else 0.03, "center": [cx, cy], "radius": r, "hz": [0.3, 3.0],
+                 "seed": p["seed"] % 997}
+    v = s["video"]
+    return {"project_id": p["id"], "width": v["width"], "height": v["height"], "fps": v["fps"],
+            "tile_seconds": v["tile_seconds"], "duration_seconds": p["length_s"], "image": str(still),
+            "motion": {"zoom_amp": 0.025, "drift_px": 8, "parallax_px": 0, "cycles": 1},
+            "flicker": flick, "particles": parts, "audio": audio_block,
+            "audio_ledger": [{"asset_id": r["asset_id"], "attribution_required": r.get("attribution_required") == "yes",
+                              "attribution_text": r.get("attribution_text", "")} for r in used],
+            "ai_generated": True, "fade_in_s": 4, "fade_out_s": 8, "encoder": v["encoder"], "crf": v["crf"],
+            "x264_preset": v["x264_preset"], "workdir": str(w), "out": str(w / f"{p['id']}.mp4")}
+
+
+def _review_body(p: dict, meta: dict, qc: dict, thumb_urls: list[str], ps: dict) -> str:
+    warns = [f"- {r['check']}: {r['detail']}" for r in qc.get("checks", []) if r["status"] != "PASS"]
+    tsel, msel = p.get("thumb_choice", 1), meta["title"]
+    out = [f"## {meta['title']}",
+           f"**Private on YouTube:** https://youtu.be/{p['video_id']} (only you can watch it, signed in to the channel)",
+           f"**QC:** {qc.get('status', '?')}" + ("\n" + "\n".join(warns) if warns else ""), "",
+           "### Thumbnails (in use: " + str(tsel) + ")", " ".join(f"**{i}** ![]({u})" for i, u in enumerate(thumb_urls, 1)),
+           "", "### Titles"]
+    out += [f"{i}. {t}" + (" (in use)" if t == msel else "") for i, t in enumerate(meta["title_options"], 1)]
+    out += ["", "### Description", "```", meta["description"], "```", "", COMMANDS.format(slot=f"{next_slot(ps):%a %b %d, %H:%M}")]
+    return "\n".join(out)
+
+
+def produce(pid: str | None = None, redo: str | None = None):
+    s = settings()
+    ps = projects()
+    if pid is None:
+        if any(p["status"] == "PRODUCING" for p in ps.values()):
+            log.info("Another video is still producing")
+            return
+        if sum(p["status"] == "REVIEW" for p in ps.values()) >= s["max_review_open"]:
+            log.info("%d videos already wait for review: not starting another", s["max_review_open"])
+            return
+        q = load("queue.json", [])
+        if not q:
+            log.info("Queue is empty")
+            return
+        item = q.pop(0)
+        save("queue.json", q)
+        n = sum(p["concept"] == item["concept"] for p in ps.values()) + 1
+        pid = f"{now():%Y%m%d}-{item['concept'].replace('-', '')}-v{n:02d}"
+        ps[pid] = {"id": pid, "concept": item["concept"], "axes": item["axes"], "length_s": int(item["length_h"] * 3600),
+                   "status": "PRODUCING", "created": iso(now()), "issue": None, "video_id": None,
+                   "seed": random.randrange(1, 10**6)}
+    p = ps[pid]
+    p["status"], p["error"] = "PRODUCING", None
+    save_projects(ps)
+    try:
+        _make(p, redo, ps)
+    except Stop as ex:
+        p["status"], p["error"] = "BLOCKED", str(ex)
+        _tell(p, f"**This video is on hold.** {ex}")
+    except Exception as ex:
+        p["status"], p["error"] = "FAILED", str(ex)[:500]
+        _tell(p, f"**Something broke while making this video:** `{str(ex)[:300]}`\nReply `/redo` to try again.")
+        raise
+    finally:
+        save_projects(ps)
+
+
+def _tell(p: dict, text: str):
+    c = scenes.concept(p["concept"])
+    if p.get("issue"):
+        gh.comment(p["issue"], text)
+    else:
+        p["issue"] = gh.issue(f"{c['place']} ({p['id']})", text, labels=["video"])
+    notify.ping(f"Long Night Inn: {c['place']}", text[:200], f"https://github.com/{settings()['public_repo']}/issues/{p['issue']}")
+
+
+def _make(p: dict, redo: str | None, ps: dict):
+    c = scenes.concept(p["concept"])
+    d, w = project_dir(p["id"]), WORK / p["id"]
+    w.mkdir(parents=True, exist_ok=True)
+    brief_f = d / "brief.json"
+    if not brief_f.exists():
+        brief_f.write_text(json.dumps({"project_id": p["id"], "concept": c["code"], "place": c["place"],
+                                       "pillar": c["pillar"], "story": metadata.story(c, p["axes"]), "axes": p["axes"],
+                                       "sound": c["sound"], "prompt": scenes.prompt(c, p["axes"])}, indent=1))
+    brief = json.loads(brief_f.read_text())
+    still = w / f"{p['id']}_still.png"
+    if redo in ("still", "all") or not p.get("still"):
+        cands = []
+        for i in range(settings()["images"]["candidates"]):
+            raw = images.generate(brief["prompt"], w / f"cand{i + 1}.png")
+            if raw:
+                cands.append(images.to_4k(raw, w / f"cand{i + 1}_4k.png"))
+        if not cands:
+            raise RuntimeError("the image API returned no stills")
+        cands[_pick_still(cands)].rename(still)
+        gh.upload_asset("stills", still)
+        p["still"], p["zones"] = still.name, _zones(still, c["effect"])
+    elif not still.exists():
+        gh.download_asset("stills", p["still"], still)
+    import qc_ambience
+    p["dhash"] = [int(b) for b in qc_ambience.dhash(still)]
+
+    used_f, meta_f = d / "used.json", d / "meta.json"
+    if redo in ("title", "thumbnail"):
+        used = json.loads(used_f.read_text())
+    else:
+        block, used = audio.choose(c["sound"], w / "lib", p["seed"])
+        used_f.write_text(json.dumps(used, indent=1))
+        m = _manifest(p, c, still, w, block, used)
+        (w / "manifest.json").write_text(json.dumps(m, indent=1))
+        (d / "manifest.json").write_text(json.dumps(m, indent=1))
+    if redo != "thumbnail" or not meta_f.exists():
+        meta = metadata.build(brief, audio.PROFILES[c["sound"]]["words"], used, p["length_s"])
+        meta_f.write_text(json.dumps(meta, indent=1))
+    meta = json.loads(meta_f.read_text())
+    z = p.get("zones", {}).get("fire") or p.get("zones", {}).get("window") or [0.3, 0.4, 0.7, 0.8]
+    tfiles = thumbs.make(still, w, p["id"], p["length_s"] // 3600, ((z[0] + z[2]) / 2, (z[1] + z[3]) / 2))
+    urls = [gh.upload_asset("previews", t, vault=False) for t in tfiles]
+    p["thumbs"] = [t.name for t in tfiles]
+    thumb = tfiles[p.get("thumb_choice", 1) - 1]
+
+    if redo in ("title", "thumbnail") and p.get("video_id"):
+        youtube.update_meta(p["video_id"], meta)
+        youtube.set_thumbnail(p["video_id"], thumb)
+        qc = json.loads((d / "qc.json").read_text()) if (d / "qc.json").exists() else {}
+    else:
+        subprocess.run([sys.executable, TOOLS / "render_ambience.py", w / "manifest.json"], check=True)
+        video, tile = w / f"{p['id']}.mp4", w / f"{p['id']}_tile.mp4"
+        (w / "meta.json").write_text(json.dumps(meta))
+        pub = DATA / "published_hashes.json"
+        if not pub.exists():
+            pub.write_text("{}")
+        r = subprocess.run([sys.executable, TOOLS / "qc_ambience.py", "--manifest", w / "manifest.json", "--video", video,
+                            "--tile", tile, "--metadata", w / "meta.json", "--thumb", thumb, "--published-hashes", pub],
+                           capture_output=True, text=True)
+        qc = json.loads(r.stdout)
+        (d / "qc.json").write_text(json.dumps(qc, indent=1))
+        if qc["status"] == "FAIL":
+            bad = "\n".join(f"- {x['check']}: {x['detail']}" for x in qc["checks"] if x["status"] == "FAIL")
+            raise Stop(f"QC failed, so nothing was uploaded:\n{bad}\nReply `/redo still` or `/redo audio`.")
+        if p.get("video_id"):
+            try:
+                youtube.delete(p["video_id"])
+            except Exception as ex:
+                log.warning("Couldn't delete the old private version: %s", ex)
+        p["video_id"] = youtube.upload(video, meta, thumb)
+        st = youtube.wait_processed(p["video_id"], minutes=45)
+        log.info("YouTube processing: %s", st.get("processingDetails", {}).get("processingStatus"))
+    p["status"] = "REVIEW"
+    body = _review_body(p, meta, qc, urls, ps)
+    if p.get("issue"):
+        gh.edit_issue(p["issue"], body=body, state="open")
+        gh.comment(p["issue"], "Updated: new version above.")
+    else:
+        p["issue"] = gh.issue(f"Review: {meta['title']}", body, labels=["video"])
+    notify.ping("Ready for review", meta["title"], f"https://github.com/{settings()['public_repo']}/issues/{p['issue']}")
+
+
+# ---------------------------------------------------------------- the owner's commands
+def command(issue: int, body: str, who: str):
+    line = next((l.strip() for l in body.splitlines() if l.strip().startswith("/")), "")
+    if not line:
+        return
+    cmd, *args = line.split()
+    cmd = cmd.lower()
+    ps = projects()
+    p = next((x for x in ps.values() if x.get("issue") == issue), None)
+    if cmd == "/go":
+        return go(issue, args)
+    if cmd == "/verify":
+        return _verify(issue, args, who)
+    if cmd == "/status":
+        rows = [f"- {x['id']}: {x['status']}" + (f" (publishes {x['publish_at']})" if x.get("publish_at") else "")
+                for x in sorted(ps.values(), key=lambda x: x["created"])[-15:]]
+        return gh.comment(issue, f"Queue: {len(load('queue.json', []))} waiting\n" + "\n".join(rows or ["(no videos yet)"]))
+    if p is None:
+        return gh.comment(issue, "That command works on a video's review issue.")
+    d = project_dir(p["id"])
+    if cmd == "/approve":
+        if p["status"] != "REVIEW" or not p.get("video_id"):
+            return gh.comment(issue, f"This video is {p['status']}, not waiting for review.")
+        tz = ZoneInfo(settings()["tz"])
+        try:
+            when = dt.datetime.strptime(" ".join(args[:2]), "%Y-%m-%d %H:%M").replace(tzinfo=tz) if args else next_slot(ps)
+        except ValueError:
+            return gh.comment(issue, "Use `/approve` or `/approve 2026-12-16 19:30` (ET).")
+        if when < now() + dt.timedelta(minutes=30):
+            return gh.comment(issue, "That time has passed or is too close. Pick a time at least 30 minutes ahead.")
+        youtube.schedule(p["video_id"], iso(when))
+        pl = settings()["youtube"].get("playlists", {}).get(scenes.concept(p["concept"])["pillar"])
+        if pl:
+            youtube.add_to_playlist(p["video_id"], pl)
+        p.update(status="SCHEDULED", publish_at=iso(when), approved_by=who)
+        pub = load("published_hashes.json", {})
+        pub[p["id"]] = p.get("dhash", [])
+        save("published_hashes.json", pub)
+        save_projects(ps)
+        return gh.close(issue, f"Scheduled for **{when:%a %b %d, %H:%M} ET**. It stays private until then.")
+    if cmd == "/reject":
+        if p.get("video_id"):
+            youtube.delete(p["video_id"])
+        p["status"] = "REJECTED"
+        save_projects(ps)
+        return gh.close(issue, "Deleted the private video. The room goes back in the pool for a future batch.")
+    if cmd in ("/title", "/thumb") and args and args[0].isdigit():
+        if p["status"] != "REVIEW" or not p.get("video_id"):
+            return gh.comment(issue, f"This video is {p['status']}; titles and thumbnails can change once it's in review.")
+        k = int(args[0])
+        if cmd == "/title":
+            meta = json.loads((d / "meta.json").read_text())
+            if not 1 <= k <= len(meta["title_options"]):
+                return gh.comment(issue, "No title with that number.")
+            meta["title"] = meta["title_options"][k - 1]
+            (d / "meta.json").write_text(json.dumps(meta, indent=1))
+            youtube.update_meta(p["video_id"], meta)
+            save_projects(ps)
+            return gh.comment(issue, f"Title is now: **{meta['title']}**")
+        if not 1 <= k <= len(p.get("thumbs", [])):
+            return gh.comment(issue, "No thumbnail with that number.")
+        t = gh.download_asset("previews", p["thumbs"][k - 1], WORK / p["thumbs"][k - 1], vault=False)
+        youtube.set_thumbnail(p["video_id"], t)
+        p["thumb_choice"] = k
+        save_projects(ps)
+        return gh.comment(issue, f"Thumbnail {k} is set.")
+    if cmd == "/redo":
+        what = (args[0].lower() if args else "all").rstrip("s")
+        if what not in ("still", "audio", "title", "thumbnail", "all"):
+            return gh.comment(issue, "Use `/redo still`, `/redo audio`, `/redo title` or `/redo thumbnail`.")
+        if what == "title":
+            (d / "meta.json").unlink(missing_ok=True)
+        gh.comment(issue, f"Making a new {what if what != 'all' else 'version'}. This takes "
+                          f"{'a few minutes' if what in ('title', 'thumbnail') else 'about an hour'}.")
+        p["status"] = "PRODUCING"
+        save_projects(ps)
+        return gh.dispatch("produce.yml", {"project": p["id"], "redo": what})
+    gh.comment(issue, f"I don't know `{cmd}`. " + COMMANDS.format(slot=f"{next_slot(ps):%a %b %d, %H:%M}"))
+
+
+def _verify(issue: int, args: list[str], who: str):
+    m = load("audio_issues.json", {})
+    ids = m.get(str(issue), [])
+    if not ids:
+        return gh.comment(issue, "No sounds are waiting for a check on this issue.")
+    url = next((a for a in args if a.startswith("http")), "")
+    want = ids if (not args or args[0] == "all") else [a for a in args if a.startswith("aud_")]
+    done = audio.verify(want, who, url)
+    left = [a for a in ids if a not in done and a in {r["asset_id"] for r in audio.ledger() if r["license_status"] == "pending"}]
+    m[str(issue)] = left
+    save("audio_issues.json", m)
+    msg = f"Verified: {', '.join(done) or 'none'}."
+    if left:
+        msg += f" Still waiting: {', '.join(left)} (CC0 files need the page they came from: `/verify aud_x https://...`)."
+        gh.comment(issue, msg)
+    else:
+        gh.close(issue, msg + " All sounds on this issue are ready to use.")
+    blocked = [p for p in projects().values() if p["status"] == "BLOCKED"]
+    for p in blocked[:1]:
+        gh.dispatch("produce.yml", {"project": p["id"], "redo": "audio"})
+
+
+# ---------------------------------------------------------------- daily housekeeping
+def daily():
+    added = audio.intake()
+    if added:
+        lines = [f"- `{r['asset_id']}`: {r['category']} ({r['role']}, {r['source_type']}), {r['duration_s']} s, QC {r['qc_status']}"
+                 for r in added]
+        body = ("New sounds from the audio-inbox are in the library but **not usable until you confirm their rights.**\n\n"
+                + "\n".join(lines) + "\n\nReply `/verify all` if they're all your own recordings. For a CC0 download reply "
+                "`/verify aud_xxx https://link-to-its-page`. Anything with an unclear license: just leave it.")
+        n = gh.issue(f"New sounds to check ({len(added)})", body, labels=["audio"])
+        m = load("audio_issues.json", {})
+        m[str(n)] = [r["asset_id"] for r in added]
+        save("audio_issues.json", m)
+        notify.ping("New sounds to check", f"{len(added)} file(s)", f"https://github.com/{settings()['public_repo']}/issues/{n}")
+    ps = projects()
+    for p in ps.values():
+        if p["status"] == "SCHEDULED" and p.get("publish_at") and _ts(p["publish_at"]) < now():
+            p["status"] = "PUBLISHED"
+    save_projects(ps)
+    q, b = load("queue.json", []), load("ideas.json", {})
+    active = sum(p["status"] in ("PRODUCING", "REVIEW", "BLOCKED") for p in ps.values())
+    if not q and b.get("state") != "open" and active == 0:
+        ideas()
+    elif q and not any(p["status"] == "PRODUCING" for p in ps.values()):
+        gh.dispatch("produce.yml")

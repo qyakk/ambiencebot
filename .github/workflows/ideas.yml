@@ -1,0 +1,26 @@
+name: Weekly ideas
+# Opens an issue with 10 room ideas. Reply /go 1 3 5 (or /go all) to queue them.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 15 * * 0"       # Sundays, mid-morning ET
+permissions:
+  contents: read
+  issues: write
+  actions: write
+concurrency:
+  group: commands
+  cancel-in-progress: false
+jobs:
+  ideas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: python run.py ideas

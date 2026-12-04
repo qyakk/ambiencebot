@@ -1,0 +1,24 @@
+name: Setup check
+# Run once after adding the secrets (and again after the YouTube login). Creates the release folders and
+# prints OK / FIX for every secret.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: commands
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: python run.py setup
