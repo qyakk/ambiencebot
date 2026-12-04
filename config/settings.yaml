@@ -34,6 +34,7 @@ max_review_open: 3                   # stop producing when this many videos wait
 youtube:
   category_id: "24"
   oauth_redirect: "https://qyakk.github.io/sixstartimes/oauth.html"   # same page and OAuth client as gta6bot
+  client_id: "256212829561-ke7imnemk3r2v5lnn7pmm2femim42u6s.apps.googleusercontent.com"   # public; the page uses this one
   playlists: {}                      # pillar -> playlist id, filled in once the playlists exist
 
 notify:

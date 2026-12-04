@@ -19,9 +19,28 @@ from .common import VAULT, log, settings
 TOKEN_FILE = VAULT / "secrets" / "yt_token.enc"
 
 
+def _client() -> tuple[str, str]:
+    """The sign-in page's OAuth client (its ID is public) and the secret from YT_CLIENT_SECRET."""
+    page_id = settings()["youtube"]["client_id"]
+    cid = os.environ.get("YT_CLIENT_ID", "").strip()
+    if cid and cid != page_id:
+        log.warning("The YT_CLIENT_ID secret isn't the sign-in page's client; using the page's client %s", page_id)
+    return page_id, os.environ.get("YT_CLIENT_SECRET", "").strip()
+
+
+def client_ok() -> tuple[bool, str]:
+    """Checks the client secret without a sign-in code: Google answers invalid_grant if the pair is right."""
+    cid, sec = _client()
+    r = requests.post("https://oauth2.googleapis.com/token", timeout=30, data={
+        "code": "setup-check", "client_id": cid, "client_secret": sec,
+        "redirect_uri": settings()["youtube"]["oauth_redirect"], "grant_type": "authorization_code"})
+    err = (r.json() if r.headers.get("content-type", "").startswith("application/json") else {}).get("error", str(r.status_code))
+    return err == "invalid_grant", err
+
+
 def _fernet():
     from cryptography.fernet import Fernet
-    secret = os.environ.get("YT_CLIENT_SECRET", "")
+    secret = os.environ.get("YT_CLIENT_SECRET", "").strip()
     if not secret:
         raise SystemExit("YT_CLIENT_SECRET secret is missing")
     return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
@@ -31,11 +50,16 @@ def login(code: str) -> str:
     code = code.strip()
     print(f"::add-mask::{code}")
     s = settings()
+    cid, sec = _client()
     r = requests.post("https://oauth2.googleapis.com/token", timeout=30, data={
-        "code": code, "client_id": os.environ["YT_CLIENT_ID"], "client_secret": os.environ["YT_CLIENT_SECRET"],
+        "code": code, "client_id": cid, "client_secret": sec,
         "redirect_uri": s["youtube"]["oauth_redirect"], "grant_type": "authorization_code"})
     if r.status_code != 200:
-        raise SystemExit(f"Google rejected the code ({r.status_code}). Codes work once and expire in minutes: get a fresh one.")
+        err = r.json().get("error", "") if r.headers.get("content-type", "").startswith("application/json") else ""
+        if err == "invalid_client":
+            raise SystemExit("Google doesn't accept YT_CLIENT_SECRET for the sign-in page's app "
+                             f"(client {cid}). Paste THAT client's secret into YT_CLIENT_SECRET, then get a fresh code.")
+        raise SystemExit(f"Google rejected the code ({r.status_code} {err}). Codes work once and expire in minutes: get a fresh one.")
     tok = r.json()
     if not tok.get("refresh_token"):
         raise SystemExit("No long-lived login returned. Remove the app at myaccount.google.com/permissions and sign in again.")
@@ -60,8 +84,9 @@ def _creds():
     if not TOKEN_FILE.exists():
         raise SystemExit("No YouTube login yet: run the 'YouTube login' workflow first")
     d = json.loads(_fernet().decrypt(TOKEN_FILE.read_bytes()))
+    cid, sec = _client()
     c = Credentials(None, refresh_token=d["rt"], token_uri="https://oauth2.googleapis.com/token",
-                    client_id=os.environ.get("YT_CLIENT_ID"), client_secret=os.environ.get("YT_CLIENT_SECRET"))
+                    client_id=cid, client_secret=sec)
     c.refresh(Request())
     return c, d
 

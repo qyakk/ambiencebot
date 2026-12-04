@@ -84,8 +84,10 @@ def setup():
         line(r.status_code == 200, f"XKIRO_API_KEY: {'works' if r.status_code == 200 else r.status_code}")
     else:
         line(False, "XKIRO_API_KEY is missing")
-    line(bool(os.environ.get("YT_CLIENT_ID")) and bool(os.environ.get("YT_CLIENT_SECRET")),
-         "YT_CLIENT_ID and YT_CLIENT_SECRET are set")
+    good, err = youtube.client_ok()
+    line(good, "YT_CLIENT_SECRET matches the sign-in page's Google app" if good else
+         f"YT_CLIENT_SECRET is not the secret of the sign-in page's Google app ({err}). In Google Cloud, open OAuth "
+         f"client {youtube.settings()['youtube']['client_id'][:12]}... and paste its secret (or Add secret)")
     try:
         youtube.check()
         line(True, "YouTube login works")
