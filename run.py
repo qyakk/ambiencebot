@@ -23,6 +23,9 @@ def main():
 
     if a.cmd == "setup":
         return setup()
+    if not os.environ.get("VAULT_TOKEN") and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+        print("Not set up yet (no VAULT_TOKEN secret): skipping this scheduled run. See the README's Secrets section.")
+        return
 
     vault.clone()
     msg = f"{a.cmd}"
