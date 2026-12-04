@@ -9,6 +9,7 @@ import requests
 from .common import log, settings
 
 API = "https://api.github.com"
+TOKEN_EXPIRY = None   # vault token expiry, read from GitHub's response header
 
 
 def _tok(vault: bool) -> str:
@@ -32,6 +33,9 @@ def api(method: str, path: str, vault=False, **kw):
         if r.status_code in (502, 503, 504) or (r.status_code == 403 and "rate limit" in r.text.lower()):
             time.sleep(10 * (attempt + 1))
             continue
+        if vault and r.headers.get("github-authentication-token-expiration"):
+            global TOKEN_EXPIRY
+            TOKEN_EXPIRY = r.headers["github-authentication-token-expiration"]
         if r.status_code >= 400:
             raise RuntimeError(f"GitHub {method} {url} -> {r.status_code}: {r.text[:300]}")
         return r.json() if r.text and "json" in r.headers.get("content-type", "") else r

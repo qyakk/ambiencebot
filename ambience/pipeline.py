@@ -423,6 +423,14 @@ def daily():
         m[str(n)] = [r["asset_id"] for r in added]
         save("audio_issues.json", m)
         notify.ping("New sounds to check", f"{len(added)} file(s)", f"https://github.com/{settings()['public_repo']}/issues/{n}")
+    if gh.TOKEN_EXPIRY:   # warn a week before the vault token runs out
+        exp = dt.datetime.strptime(gh.TOKEN_EXPIRY.replace(" UTC", ""), "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.timezone.utc)
+        warned = load("token_warned.json", {})
+        if exp - now() < dt.timedelta(days=7) and warned.get("expiry") != gh.TOKEN_EXPIRY:
+            gh.issue("The vault token expires soon", f"`VAULT_TOKEN` stops working on **{exp:%b %d}**. Make a new one at "
+                     "https://github.com/settings/personal-access-tokens (Regenerate on *ambiencebot vault*), then paste it "
+                     "into the VAULT_TOKEN secret of this repo. Everything stops until you do.", labels=["setup"])
+            save("token_warned.json", {"expiry": gh.TOKEN_EXPIRY})
     ps = projects()
     for p in ps.values():
         if p["status"] == "SCHEDULED" and p.get("publish_at") and _ts(p["publish_at"]) < now():
