@@ -8,13 +8,14 @@ import csv
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
 
 from . import gh
-from .common import DATA, TOOLS, WORK, Stop, now, run
+from .common import DATA, TOOLS, VAULT, WORK, Stop, now, run
 
 LEDGER = DATA / "audio_assets.csv"
 FIELDS = ["asset_id", "file_name", "sha256", "role", "category", "source_type", "source_name", "source_url", "creator",
@@ -124,15 +125,28 @@ def intake() -> list[dict]:
     rows = ledger()
     added = []
     inbox = WORK / "inbox"
-    for a in gh.assets("audio-inbox"):
-        name = a["name"]
+    # two ways in: the vault release audio-inbox, or files committed to the vault's inbox/ folder (big files)
+    sources = [(a["name"], "release") for a in gh.assets("audio-inbox")]
+    repo_inbox = VAULT / "inbox"
+    if repo_inbox.is_dir():
+        sources += [(p.name, "repo") for p in sorted(repo_inbox.iterdir())
+                    if p.is_file() and p.suffix.lower() in (".wav", ".flac", ".m4a", ".mp3", ".ogg", ".aif", ".aiff")]
+    for name, where in sources:
         stem = Path(name).stem.lower()
+        side = {}
+        if where == "repo" and (repo_inbox / f"{Path(name).stem}.json").exists():   # where it came from, for the ledger
+            side = json.loads((repo_inbox / f"{Path(name).stem}.json").read_text())
         parts = re.split(r"[-_ ]+", stem)
         source = "cc0" if "cc0" in parts else "own"
         cat_parts = [p for p in parts if p not in ("cc0", "own", "bed", "event")]
         category = "-".join(cat_parts) or "misc"
         role = "event" if (cat_parts and cat_parts[0] in EVENT_CATS) or "event" in parts else "bed"
-        src = gh.download_asset("audio-inbox", name, inbox / name)
+        if where == "release":
+            src = gh.download_asset("audio-inbox", name, inbox / name)
+        else:
+            inbox.mkdir(parents=True, exist_ok=True)
+            src = inbox / name
+            shutil.copy(repo_inbox / name, src)
         n = sum(1 for r in rows if r["category"] == category) + 1
         base = f"aud_{category.replace('-', '')}_{source}_{n:04d}"
         if role == "event" and _duration(src) > 8:
@@ -160,10 +174,18 @@ def intake() -> list[dict]:
                    "commercial_ok": "yes", "attribution_required": "no", "obtained_date": now().date().isoformat(),
                    "duration_s": f"{_duration(f):.1f}", "sample_rate": "48000", "qc_status": qc_status,
                    "license_status": "pending", "notes": f"from inbox file {name}"}
+            for k in ("source_name", "source_url", "proof_url", "creator", "license", "license_url",
+                      "attribution_required", "attribution_text", "notes"):
+                if side.get(k):
+                    row[k] = side[k]
             gh.upload_asset("audio-library", f)
             rows.append(row)
             added.append(row)
-        gh.delete_asset("audio-inbox", name)
+        if where == "release":
+            gh.delete_asset("audio-inbox", name)
+        else:                                   # processed: remove from the vault inbox (the commit records it)
+            (repo_inbox / name).unlink()
+            (repo_inbox / f"{Path(name).stem}.json").unlink(missing_ok=True)
     save_ledger(rows)
     return added
 
