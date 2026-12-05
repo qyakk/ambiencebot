@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import audio, gh, images, llm, metadata, notify, scenes, thumbs, youtube
-from .common import DATA, TOOLS, WORK, Stop, iso, load, log, now, project_dir, projects, save, save_projects, settings
+from .common import DATA, TOOLS, VAULT, WORK, Stop, iso, load, log, now, project_dir, projects, run, save, save_projects, settings
 
 sys.path.insert(0, str(TOOLS))
 COMMANDS = """**Reply with one of these:**
@@ -218,7 +218,7 @@ def produce(pid: str | None = None, redo: str | None = None):
         ps[pid] = {"id": pid, "concept": item["concept"], "axes": item["axes"], "length_s": int(item["length_h"] * 3600),
                    "status": "PRODUCING", "created": iso(now()), "issue": None, "video_id": None,
                    "seed": random.randrange(1, 10**6)}
-        for k in ("still", "loop"):              # a picked sample picture and its animated clip, if given
+        for k in ("still", "loop", "fire_fit"):  # a picked sample picture and its animated clip or fire, if given
             if item.get(k):
                 ps[pid][k] = item[k]
     p = ps[pid]
@@ -270,6 +270,9 @@ def _make(p: dict, redo: str | None, ps: dict):
         p["still"], p["zones"] = still.name, _zones(still, c["effect"])
     elif not still.exists():
         gh.download_asset("stills", p["still"], still)
+    fit = p.get("fire_fit")
+    if fit and "zones" not in p:
+        p["zones"] = {"fire": fit["fire"]}
     if "zones" not in p:
         p["zones"] = _zones(still, c["effect"])
     loop = None
@@ -277,6 +280,17 @@ def _make(p: dict, redo: str | None, ps: dict):
         loop = w / p["loop"]
         if not loop.exists():
             gh.download_asset("loops", p["loop"], loop)
+    elif fit:          # a rendered (Mantaflow) fire put into the picture: flames, smoke, shimmer, embers, firelight
+        loop = w / f"{p['id']}_fireloop.mp4"
+        if redo in ("still", "all") or not loop.exists():
+            el = VAULT / "elements" / fit["element"]
+            if not el.exists():
+                raise Stop(f"The fire render `{fit['element']}` isn't in the vault's elements/ folder.")
+            run(["python", TOOLS / "composite_fire.py", still, el, loop, "--fire", ",".join(str(v) for v in fit["fire"]),
+                 "--logs", str(fit["logs"]), "--seconds", str(fit.get("seconds", 16)), "--xfade", str(fit.get("xfade", 1.5)),
+                 "--start", str(fit.get("start", 30)), "--fire-scale", str(fit.get("scale", 1.35)),
+                 "--fire-lift", str(fit.get("lift", 0.22)), "--fire-black", str(fit.get("black", 60)),
+                 "--fire-sat", str(fit.get("sat", 1.5)), "--seed", str(p["seed"] % 1000)])
     import qc_ambience
     p["dhash"] = [int(b) for b in qc_ambience.dhash(still)]
 

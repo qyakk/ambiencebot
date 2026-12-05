@@ -49,8 +49,11 @@ def audio_window(path, ss, t):
 
 
 def loudness(path, ss, t):
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-ss", str(ss), "-i", str(path), "-t", str(t),
-                        "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True)
+    # start decoding 2 s early and drop those seconds: an AAC decoder started mid-stream adds a false spike
+    pre = min(2.0, float(ss))
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-ss", str(ss - pre), "-i", str(path), "-t", str(t + pre),
+                        "-vn", "-af", f"atrim=start={pre},asetpts=PTS-STARTPTS,ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True)
     txt = r.stderr[r.stderr.rfind("Summary:"):]
     i = float(re.search(r"I:\s+(-?[\d.]+) LUFS", txt).group(1))
     tp = float(re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", txt).group(1))
