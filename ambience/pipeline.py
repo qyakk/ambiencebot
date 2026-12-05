@@ -235,6 +235,8 @@ def produce(pid: str | None = None, redo: str | None = None):
         raise
     finally:
         save_projects(ps)
+    if pid is None and load("queue.json", []):
+        gh.dispatch("produce.yml")              # the next queued video starts right away (runs never overlap)
 
 
 def _tell(p: dict, text: str):
