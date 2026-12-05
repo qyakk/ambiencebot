@@ -1,0 +1,28 @@
+name: Sample rooms
+# Makes 3 sample room pictures for a theme and posts them in a new issue, so you can pick a look first.
+on:
+  workflow_dispatch:
+    inputs:
+      theme:
+        description: "Theme"
+        required: false
+        default: "christmas-fireplace"
+permissions:
+  contents: write
+  issues: write
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+      GITHUB_TOKEN: ${{ github.token }}
+      WORK_DIR: /tmp/ambience
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Make the pictures
+        env:
+          THEME: ${{ inputs.theme }}
+        run: python run.py samples --theme "$THEME"

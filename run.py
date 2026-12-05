@@ -20,6 +20,8 @@ def main():
     sub.add_parser("yt-login")     # reads LOGIN_CODE
     sub.add_parser("yt-check")
     sub.add_parser("setup")        # creates the releases and checks every secret
+    sm = sub.add_parser("samples")   # sample room pictures to pick a look
+    sm.add_argument("--theme", default="christmas-fireplace")
     a = ap.parse_args()
 
     if a.cmd == "setup":
@@ -50,6 +52,11 @@ def main():
                 gh.dispatch("produce.yml")
         elif a.cmd == "yt-check":
             youtube.check()
+        elif a.cmd == "samples":
+            from ambience import samples
+            n = samples.make(a.theme)
+            print(f"Samples posted in issue #{n}")
+            msg = f"samples {a.theme}"
     finally:
         try:
             vault.commit(msg)
