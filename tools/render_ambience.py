@@ -217,6 +217,40 @@ def render_tile(m, workdir):
     return tile
 
 
+def loop_tile(m, workdir):
+    """Tile from an animated clip (AI or 3D) instead of a still. The clip's end is crossfaded into its start, so it
+    repeats with no jump, and the tile holds a whole number of loops so tile-to-tile joins are seamless too."""
+    W, H, FPS = m["width"], m["height"], m["fps"]
+    vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", m["loop_video"], "-vf", vf, "-f", "rawvideo",
+                          "-pix_fmt", "bgr24", "-"], capture_output=True, check=True).stdout
+    fsz = W * H * 3
+    n = len(raw) // fsz
+    if n < FPS * 2:
+        sys.exit(f"loop clip too short: {n} frames")
+    frames = np.frombuffer(raw[: n * fsz], np.uint8).reshape(n, H, W, 3)
+    d = max(1, min(int(round(m.get("loop_xfade_s", 0.6) * FPS)), n // 4))
+    loop = list(frames[d:n - d])
+    for j in range(d):                       # tail fades into the head: ... f[n-d+j] -> f[j] -> f[d] ...
+        a = (j + 1) / (d + 1)
+        loop.append((frames[n - d + j].astype(np.float32) * (1 - a) + frames[j].astype(np.float32) * a).astype(np.uint8))
+    L = len(loop)
+    reps = max(1, int(round(m["tile_seconds"] * FPS / L)))
+    m["tile_seconds"] = reps * L / FPS       # the tile is an exact number of loops
+    tile = workdir / "tile.mp4"
+    enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
+                            "-r", str(FPS), "-i", "-", *video_encoder_args(m), "-movflags", "+faststart", str(tile)],
+                           stdin=subprocess.PIPE)
+    for r in range(reps):
+        for f in loop:
+            enc.stdin.write(f.tobytes())
+        print(f"  loop {r + 1}/{reps} ({L / FPS:.1f} s each)", flush=True)
+    enc.stdin.close()
+    if enc.wait() != 0:
+        sys.exit("tile encode failed")
+    return tile
+
+
 def assemble_video(m, tile, workdir):
     """first tile with fade-in + N stream-copied tiles + last partial tile with fade-out."""
     T, total = m["tile_seconds"], m["duration_seconds"]
@@ -432,7 +466,8 @@ def main():
 def _render(m):
     out = Path(m["out"]); out.parent.mkdir(parents=True, exist_ok=True)
     workdir = Path(m.get("workdir") or tempfile.mkdtemp(prefix="amb_")); workdir.mkdir(parents=True, exist_ok=True)
-    print("1/4 rendering visual tile"); tile = render_tile(m, workdir)
+    print("1/4 rendering visual tile")
+    tile = loop_tile(m, workdir) if m.get("loop_video") else render_tile(m, workdir)
     rate = tile.stat().st_size / m["tile_seconds"]                      # bytes per second of picture
     check_disk(out.parent, int(rate * m["duration_seconds"] * 1.15 + 0.05e9 * m["duration_seconds"] / 3600),
                "the final video")

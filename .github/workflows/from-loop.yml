@@ -1,0 +1,33 @@
+name: Video from animated room
+# Takes a picked sample picture and its animated clip (a download link), stores the clip in the private vault,
+# queues the video and starts it. The clip should start and end on the same picture so it loops cleanly.
+on:
+  workflow_dispatch:
+    inputs:
+      loop_url: {description: "Download link of the animated clip", required: true}
+      still: {description: "Picture name in the vault (sample-...png)", required: true}
+      concept: {description: "Room: XM-01 hearth, XM-02 parlor, XM-03 stockings", required: true, default: "XM-01"}
+      hours: {description: "Length in hours", required: false, default: "3"}
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: commands
+  cancel-in-progress: false
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Store the clip and queue the video
+        env:
+          LOOP_URL: ${{ inputs.loop_url }}
+          STILL: ${{ inputs.still }}
+          CONCEPT: ${{ inputs.concept }}
+          HOURS: ${{ inputs.hours }}
+        run: python run.py from-loop

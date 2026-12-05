@@ -3,6 +3,15 @@ import random
 
 # Each concept is a named room. sound = audio profile (audio.py), template = prompt below, effect = particle layer.
 CONCEPTS = [
+    {"code": "XM-01", "pillar": "Christmas", "place": "The Christmas Hearth", "template": "fireplace", "sound": "fireplace",
+     "effect": "embers", "seed": "an arched fieldstone fireplace wrapped in a lit garland, pillar candles on the hearth",
+     "months": [11, 12]},
+    {"code": "XM-02", "pillar": "Christmas", "place": "The Christmas Parlor", "template": "fireplace", "sound": "fireplace",
+     "effect": "embers", "seed": "a living room on Christmas night, a lit tree, a wreath over the fireplace, snow outside",
+     "months": [11, 12]},
+    {"code": "XM-03", "pillar": "Christmas", "place": "The Stocking Mantel", "template": "fireplace", "sound": "fireplace",
+     "effect": "embers", "seed": "a stone fireplace with stockings on the mantel between two snowy lit trees",
+     "months": [11, 12]},
     {"code": "HE-01", "pillar": "Hearths", "place": "The Ferryman's Cabin", "template": "fireplace", "sound": "fireplace",
      "effect": "embers", "seed": "a small log cabin by a frozen river, a stone fireplace, the third night of a snowstorm",
      "months": [10, 11, 12, 1, 2, 3]},

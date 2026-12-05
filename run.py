@@ -21,6 +21,7 @@ def main():
     sub.add_parser("yt-check")
     sub.add_parser("setup")        # creates the releases and checks every secret
     sm = sub.add_parser("samples")   # sample room pictures to pick a look
+    sub.add_parser("from-loop")  # reads LOOP_URL, STILL, CONCEPT, HOURS from the environment
     sm.add_argument("--theme", default="christmas-fireplace")
     a = ap.parse_args()
 
@@ -52,6 +53,10 @@ def main():
                 gh.dispatch("produce.yml")
         elif a.cmd == "yt-check":
             youtube.check()
+        elif a.cmd == "from-loop":
+            pipeline.from_loop(os.environ["LOOP_URL"], os.environ["STILL"], os.environ["CONCEPT"],
+                               float(os.environ.get("HOURS") or 3))
+            msg = f"queue {os.environ['CONCEPT']} from loop"
         elif a.cmd == "samples":
             from ambience import samples
             n = samples.make(a.theme)

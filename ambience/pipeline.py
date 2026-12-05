@@ -136,8 +136,17 @@ def _zones(still: Path, effect: str) -> dict:
     return z
 
 
-def _manifest(p: dict, c: dict, still: Path, w: Path, audio_block: dict, used: list[dict]) -> dict:
+def _manifest(p: dict, c: dict, still: Path, w: Path, audio_block: dict, used: list[dict], loop: Path | None = None) -> dict:
     s = settings()
+    if loop:   # the clip already moves (fire, candles, lights): no fake flicker, particles or zoom on top
+        v = s["video"]
+        return {"project_id": p["id"], "width": v["width"], "height": v["height"], "fps": v["fps"],
+                "tile_seconds": v["tile_seconds"], "duration_seconds": p["length_s"], "image": str(still),
+                "loop_video": str(loop), "loop_xfade_s": 0.6, "audio": audio_block,
+                "audio_ledger": [{"asset_id": r["asset_id"], "attribution_required": r.get("attribution_required") == "yes",
+                                  "attribution_text": r.get("attribution_text", "")} for r in used],
+                "ai_generated": True, "fade_in_s": 4, "fade_out_s": 8, "encoder": v["encoder"], "crf": v["crf"],
+                "x264_preset": v["x264_preset"], "workdir": str(w), "out": str(w / f"{p['id']}.mp4")}
     z = p.get("zones", {})
     eff = c["effect"]
     if eff == "embers":
@@ -209,6 +218,9 @@ def produce(pid: str | None = None, redo: str | None = None):
         ps[pid] = {"id": pid, "concept": item["concept"], "axes": item["axes"], "length_s": int(item["length_h"] * 3600),
                    "status": "PRODUCING", "created": iso(now()), "issue": None, "video_id": None,
                    "seed": random.randrange(1, 10**6)}
+        for k in ("still", "loop"):              # a picked sample picture and its animated clip, if given
+            if item.get(k):
+                ps[pid][k] = item[k]
     p = ps[pid]
     p["status"], p["error"] = "PRODUCING", None
     save_projects(ps)
@@ -258,6 +270,13 @@ def _make(p: dict, redo: str | None, ps: dict):
         p["still"], p["zones"] = still.name, _zones(still, c["effect"])
     elif not still.exists():
         gh.download_asset("stills", p["still"], still)
+    if "zones" not in p:
+        p["zones"] = _zones(still, c["effect"])
+    loop = None
+    if p.get("loop"):
+        loop = w / p["loop"]
+        if not loop.exists():
+            gh.download_asset("loops", p["loop"], loop)
     import qc_ambience
     p["dhash"] = [int(b) for b in qc_ambience.dhash(still)]
 
@@ -267,7 +286,7 @@ def _make(p: dict, redo: str | None, ps: dict):
     else:
         block, used = audio.choose(c["sound"], w / "lib", p["seed"])
         used_f.write_text(json.dumps(used, indent=1))
-        m = _manifest(p, c, still, w, block, used)
+        m = _manifest(p, c, still, w, block, used, loop)
         (w / "manifest.json").write_text(json.dumps(m, indent=1))
         (d / "manifest.json").write_text(json.dumps(m, indent=1))
     if redo != "thumbnail" or not meta_f.exists():
@@ -452,3 +471,29 @@ def daily():
         ideas()
     elif q and not any(p["status"] == "PRODUCING" for p in ps.values()):
         gh.dispatch("produce.yml")
+
+
+# ---------------------------------------------------------------- animated rooms
+def from_loop(url: str, still: str, concept: str, hours: float = 3.0, sound_note: str = ""):
+    """Queue a video made from a picked sample picture (vault 'stills') and its animated clip (a download link)."""
+    import requests
+    c = scenes.concept(concept)
+    if not any(a["name"] == still for a in gh.assets("stills")):
+        raise SystemExit(f"No picture called {still} in the vault's stills")
+    name = Path(still).stem + "-loop.mp4"
+    dest = WORK / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with requests.get(url, stream=True, timeout=600) as r:
+        r.raise_for_status()
+        with open(dest, "wb") as f:
+            for chunk in r.iter_content(1 << 20):
+                f.write(chunk)
+    if dest.stat().st_size < 50_000:
+        raise SystemExit("The download is too small to be a video: check the link")
+    gh.upload_asset("loops", dest)
+    q = load("queue.json", [])
+    q.append({"concept": concept, "axes": scenes.pick_axes(c, random.Random(), [], 0), "length_h": hours,
+              "still": still, "loop": name})
+    save("queue.json", q)
+    log.info("Queued %s (%s h) with the animated loop %s", c["place"], hours, name)
+    gh.dispatch("produce.yml")
