@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--fire-black", type=float, default=30, help="cut the faint haze below this level")
     ap.add_argument("--fire-sat", type=float, default=1.35, help="flame colour saturation")
+    ap.add_argument("--fire-soft", type=float, default=1.0, help="blur (px) that smooths fine simulation grain")
     a = ap.parse_args()
     W, H = map(int, a.size.split("x")); FPS = a.fps; k = W / 1920.0
     rng = np.random.default_rng(a.seed)
@@ -101,7 +102,10 @@ def main():
         return layer
 
     def load(i):
-        e = cv2.resize(cv2.imread(files[i]), (bw, bh), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+        e = cv2.imread(files[i])
+        if a.fire_soft > 0:
+            e = cv2.GaussianBlur(e, (0, 0), a.fire_soft)
+        e = cv2.resize(e, (bw, bh), interpolation=cv2.INTER_AREA).astype(np.float32)
         e = np.clip((e - a.fire_black) * (255.0 / (255.0 - a.fire_black)), 0, 255)       # no pale haze
         lum = e.mean(axis=2, keepdims=True)
         e = np.clip(lum + (e - lum) * a.fire_sat, 0, 255)                                   # richer orange/red

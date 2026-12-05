@@ -289,8 +289,9 @@ def _make(p: dict, redo: str | None, ps: dict):
             run(["python", TOOLS / "composite_fire.py", still, el, loop, "--fire", ",".join(str(v) for v in fit["fire"]),
                  "--logs", str(fit["logs"]), "--seconds", str(fit.get("seconds", 16)), "--xfade", str(fit.get("xfade", 1.5)),
                  "--start", str(fit.get("start", 30)), "--fire-scale", str(fit.get("scale", 1.35)),
-                 "--fire-lift", str(fit.get("lift", 0.22)), "--fire-black", str(fit.get("black", 60)),
-                 "--fire-sat", str(fit.get("sat", 1.5)), "--seed", str(p["seed"] % 1000)])
+                 "--fire-lift", str(fit.get("lift", 0.22)), "--fire-black", str(fit.get("black", 50)),
+                 "--fire-sat", str(fit.get("sat", 1.4)), "--fire-soft", str(fit.get("soft", 1.4)),
+                 "--seed", str(p["seed"] % 1000)])
     import qc_ambience
     p["dhash"] = [int(b) for b in qc_ambience.dhash(still)]
 
