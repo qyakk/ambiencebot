@@ -24,7 +24,7 @@ def _client() -> tuple[str, str]:
     page_id = settings()["youtube"]["client_id"]
     cid = os.environ.get("YT_CLIENT_ID", "").strip()
     if cid and cid != page_id:
-        log.warning("The YT_CLIENT_ID secret isn't the sign-in page's client; using the page's client %s", page_id)
+        log.debug("The YT_CLIENT_ID secret isn't the sign-in page's client; using the page's client %s", page_id)
     return page_id, os.environ.get("YT_CLIENT_SECRET", "").strip()
 
 
