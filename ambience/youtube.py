@@ -78,6 +78,10 @@ def login(code: str) -> str:
     return name
 
 
+def logged_in() -> bool:
+    return TOKEN_FILE.exists()
+
+
 def _creds():
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials

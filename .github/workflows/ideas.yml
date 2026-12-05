@@ -21,6 +21,6 @@ jobs:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: python run.py ideas

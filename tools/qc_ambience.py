@@ -122,7 +122,8 @@ def check_audio(m, video, dur):
     blocks = x[: len(x) // SR * SR].reshape(-1, SR, 2)
     rms = np.sqrt((blocks ** 2).mean(axis=(1, 2))) + 1e-9
     db = 20 * np.log10(rms)
-    drop = int(np.sum(db < np.median(db) - 25))
+    mid = db[5:-10] if len(db) > 30 else db         # the first and last seconds are the intended fade in/out
+    drop = int(np.sum(mid < np.median(db) - 25))
     add("dropouts", "PASS" if drop == 0 else "FAIL", f"{drop} one-second blocks 25 dB below the median")
     # repetition: autocorrelation of the 10 Hz loudness envelope AFTER removing slow drift (3 s moving
     # average). Identical audio repeating at lag L gives a sharp peak near 1.0 at L; natural sound stays low.

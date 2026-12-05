@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from . import gh
-from .common import DATA, TOOLS, WORK, Stop, log, now, run
+from .common import DATA, TOOLS, WORK, Stop, now, run
 
 LEDGER = DATA / "audio_assets.csv"
 FIELDS = ["asset_id", "file_name", "sha256", "role", "category", "source_type", "source_name", "source_url", "creator",
@@ -100,6 +100,25 @@ def _split_events(src: Path, stem: str, max_n=12) -> list[Path]:
     return outs
 
 
+def _event_level(f: Path) -> str:
+    """One-shots fail only when really clipped. A loud but clean pop is turned down to -3 dBFS instead of rejected."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-f", "f32le", "-ac", "2", "-ar", "48000", "-"],
+                         capture_output=True).stdout
+    x = np.frombuffer(raw, np.float32)
+    if not len(x):
+        return "FAIL"
+    a = np.abs(x[: len(x) // 2 * 2]).reshape(-1, 2).max(axis=1)
+    hot = a >= 0.999
+    if int(np.sum(hot[2:] & hot[1:-1] & hot[:-2])) > 4:     # 3+ samples in a row at full scale = clipped
+        return "FAIL"
+    peak, target = float(a.max()), 10 ** (-3 / 20)
+    if peak > target:
+        tmp = f.with_name(f.stem + "_lvl.flac")
+        run(["ffmpeg", "-v", "error", "-y", "-i", f, "-af", f"volume={target / peak:.4f}", "-sample_fmt", "s32", tmp])
+        tmp.replace(f)
+    return "PASS"
+
+
 def intake() -> list[dict]:
     """Converts everything in the vault release audio-inbox into checked library assets (license pending)."""
     rows = ledger()
@@ -131,10 +150,7 @@ def intake() -> list[dict]:
                 except Exception:
                     qc_status = "FAIL"
             else:
-                peak = subprocess.run(["ffmpeg", "-v", "info", "-i", str(f), "-af", "astats=measure_overall=Peak_level:measure_perchannel=0",
-                                       "-f", "null", "-"], capture_output=True, text=True).stderr
-                vals = [float(x) for x in re.findall(r"Peak level dB: (-?[\d.]+|inf)", peak) if x != "inf"]
-                qc_status = "FAIL" if vals and max(vals) > -0.1 else "PASS"
+                qc_status = _event_level(f)
             sha = hashlib.sha256(f.read_bytes()).hexdigest()
             row = {"asset_id": f.stem, "file_name": f.name, "sha256": sha, "role": role, "category": category,
                    "source_type": source, "source_name": "Long Night Inn recording" if source == "own" else "",

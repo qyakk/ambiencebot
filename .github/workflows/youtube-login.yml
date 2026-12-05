@@ -10,6 +10,7 @@ on:
         required: true
 permissions:
   contents: read
+  actions: write      # starts the queued videos once the login is saved
 concurrency:
   group: commands
   cancel-in-progress: false
@@ -21,8 +22,9 @@ jobs:
       VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - name: Save the login
         env:

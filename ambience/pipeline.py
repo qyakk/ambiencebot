@@ -90,7 +90,11 @@ def go(issue: int, args: list[str]):
     save("queue.json", q)
     b["state"] = "closed"
     save("ideas.json", b)
-    gh.close(issue, f"Queued {len(picked)} video(s). The first one starts rendering now; you'll get a review issue for each.")
+    if youtube.logged_in():
+        gh.close(issue, f"Queued {len(picked)} video(s). The first one starts rendering now; you'll get a review issue for each.")
+    else:
+        gh.close(issue, f"Queued {len(picked)} video(s). They start as soon as the **YouTube login** workflow has run "
+                        "(nothing renders before then, so no time is wasted on a video that can't be uploaded).")
     gh.dispatch("produce.yml")
 
 
@@ -181,6 +185,12 @@ def _review_body(p: dict, meta: dict, qc: dict, thumb_urls: list[str], ps: dict)
 def produce(pid: str | None = None, redo: str | None = None):
     s = settings()
     ps = projects()
+    if not youtube.logged_in():
+        # Don't spend an hour rendering a video that can't be uploaded: it waits in the queue instead.
+        log.warning("No YouTube login yet: videos wait in the queue until the 'YouTube login' workflow has run")
+        if pid and pid in ps:
+            _tell(ps[pid], "Waiting for the YouTube login. Run the **YouTube login** workflow, then send the same reply again.")
+        return
     if pid is None:
         if any(p["status"] == "PRODUCING" for p in ps.values()):
             log.info("Another video is still producing")
@@ -204,11 +214,11 @@ def produce(pid: str | None = None, redo: str | None = None):
     save_projects(ps)
     try:
         _make(p, redo, ps)
-    except Stop as ex:
+    except (Stop, SystemExit) as ex:
         p["status"], p["error"] = "BLOCKED", str(ex)
         _tell(p, f"**This video is on hold.** {ex}")
-    except Exception as ex:
-        p["status"], p["error"] = "FAILED", str(ex)[:500]
+    except BaseException as ex:      # includes a cancelled run, so a project is never left stuck as PRODUCING
+        p["status"], p["error"] = "FAILED", (str(ex) or type(ex).__name__)[:500]
         _tell(p, f"**Something broke while making this video:** `{str(ex)[:300]}`\nReply `/redo` to try again.")
         raise
     finally:

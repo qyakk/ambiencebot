@@ -3,7 +3,8 @@ import argparse
 import os
 import sys
 
-from ambience import pipeline, vault, youtube
+from ambience import gh, pipeline, vault, youtube
+from ambience.common import load
 from ambience.common import log
 
 
@@ -44,6 +45,9 @@ def main():
         elif a.cmd == "yt-login":
             youtube.login(os.environ["LOGIN_CODE"])
             msg = "Save YouTube login (encrypted)"
+            if load("queue.json", []):
+                print("Videos were waiting for this login: starting the first one now.")
+                gh.dispatch("produce.yml")
         elif a.cmd == "yt-check":
             youtube.check()
     finally:
