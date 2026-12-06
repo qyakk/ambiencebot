@@ -229,12 +229,13 @@ def produce(pid: str | None = None, redo: str | None = None):
         if pid and pid in ps:
             _tell(ps[pid], "Waiting for the YouTube login. Run the **YouTube login** workflow, then send the same reply again.")
         return
-    if pid and redo == "translate":
-        p, d = ps[pid], project_dir(pid)
-        meta = json.loads((d / "meta.json").read_text())
-        n = _localize(meta, d / "meta.json", force=True)
-        youtube.update_meta(p["video_id"], meta)
-        log.info("%s: title and description in English + %d languages", pid, n)
+    if pid and redo == "translate":           # one id or several, comma-separated; no rendering
+        for one in [x.strip() for x in pid.split(",") if x.strip()]:
+            p, d = ps[one], project_dir(one)
+            meta = json.loads((d / "meta.json").read_text())
+            n = _localize(meta, d / "meta.json", force=True)
+            youtube.update_meta(p["video_id"], meta)
+            log.info("%s: title and description in English + %d languages", one, n)
         return
     if pid is None:
         if any(p["status"] == "PRODUCING" for p in ps.values()):
