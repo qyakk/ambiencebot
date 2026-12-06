@@ -112,15 +112,33 @@ def upload(video: Path, meta: dict, thumb: Path | None) -> str:
     """Uploads PRIVATE with no publish time. Returns the video id."""
     from googleapiclient.http import MediaFileUpload
     yt = service()
-    body = {"snippet": {"title": meta["title"][:100], "description": meta["description"][:4900],
+    from googleapiclient.errors import HttpError, ResumableUploadError
+    desc = meta["description"].replace("<", "").replace(">", "")
+    while len(desc.encode()) > 4900:            # the limit is 5000 bytes, not characters
+        desc = desc[:-50]
+    body = {"snippet": {"title": meta["title"].replace("<", "").replace(">", "")[:100], "description": desc,
                         "tags": meta["tags"], "categoryId": settings()["youtube"]["category_id"],
-                        "defaultLanguage": "en", "defaultAudioLanguage": "zxx"},
+                        "defaultLanguage": "en"},
             "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}}
-    req = yt.videos().insert(part="snippet,status", body=body, notifySubscribers=True,
-                             media_body=MediaFileUpload(str(video), chunksize=32 * 1024 * 1024, resumable=True))
-    resp, last = None, -10
+
+    def start(b):
+        return yt.videos().insert(part="snippet,status", body=b, notifySubscribers=True,
+                                  media_body=MediaFileUpload(str(video), chunksize=32 * 1024 * 1024, resumable=True))
+    req = start(body)
+    resp, last, retried = None, -10, False
     while resp is None:
-        status, resp = req.next_chunk()
+        try:
+            status, resp = req.next_chunk()
+        except (ResumableUploadError, HttpError) as ex:
+            # YouTube rejects the whole upload over one field it doesn't accept: retry once with the bare minimum
+            # (the rest can be set later with /title), rather than lose the render
+            if retried or getattr(getattr(ex, "resp", None), "status", 0) != 400:
+                raise
+            log.warning("YouTube refused the metadata (%s): retrying with title, description and category only", ex)
+            body = {"snippet": {k: body["snippet"][k] for k in ("title", "description", "categoryId")},
+                    "status": body["status"]}
+            req, retried, last = start(body), True, -10
+            continue
         if status and status.progress() * 100 - last >= 10:
             last = status.progress() * 100
             log.info("YouTube upload %d%%", last)
@@ -143,7 +161,7 @@ def update_meta(vid: str, meta: dict):
     yt = service()
     yt.videos().update(part="snippet", body={"id": vid, "snippet": {
         "title": meta["title"][:100], "description": meta["description"][:4900], "tags": meta["tags"],
-        "categoryId": settings()["youtube"]["category_id"], "defaultLanguage": "en", "defaultAudioLanguage": "zxx"}}).execute()
+        "categoryId": settings()["youtube"]["category_id"], "defaultLanguage": "en"}}).execute()
 
 
 def schedule(vid: str, publish_at: str):
