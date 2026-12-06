@@ -433,13 +433,18 @@ def render_audio(m, workdir):
     step = 60 * SR
     g = np.float32(10 ** (gain_db / 20))
     audio = workdir / "audio.m4a"
-    for attempt in range(3):   # the probe is only 2 minutes: check the whole file and tighten the limiter if needed
+    for attempt in range(3):   # the probe is only 2 minutes: check the whole file, fix its level and peaks
         encode((mix.chunk(s, min(step, mix.total - s)) * g for s in range(0, mix.total, step)), audio, master_chain(ceiling))
         i, tp = measure(audio)
         print(f"  full mix: {i:.1f} LUFS, {tp:.1f} dBTP (ceiling {ceiling:.1f})")
-        if tp <= tp_max:
+        off = target - i                 # long recordings drift: the 2-minute probe can miss by a few dB
+        if tp <= tp_max and abs(off) <= 1.0:
             break
-        ceiling -= tp - tp_max + 0.3
+        if abs(off) > 1.0:
+            gain_db += max(-6.0, min(6.0, off))
+            g = np.float32(10 ** (gain_db / 20))
+        if tp > tp_max:
+            ceiling -= tp - tp_max + 0.3
     return audio
 
 
