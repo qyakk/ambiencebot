@@ -142,7 +142,9 @@ def _manifest(p: dict, c: dict, still: Path, w: Path, audio_block: dict, used: l
         v = s["video"]
         return {"project_id": p["id"], "width": v["width"], "height": v["height"], "fps": v["fps"],
                 "tile_seconds": v["tile_seconds"], "duration_seconds": p["length_s"], "image": str(still),
-                "loop_video": str(loop), "loop_xfade_s": 0.6, "audio": audio_block,
+                "loop_video": str(loop), "audio": audio_block,
+                # a fire composite already loops seamlessly; a downloaded clip gets its end blended into its start
+                "loop_xfade_s": 0.0 if p.get("fire_fit") else 0.6,
                 "audio_ledger": [{"asset_id": r["asset_id"], "attribution_required": r.get("attribution_required") == "yes",
                                   "attribution_text": r.get("attribution_text", "")} for r in used],
                 "ai_generated": True, "fade_in_s": 4, "fade_out_s": 8, "encoder": v["encoder"], "crf": v["crf"],
