@@ -311,6 +311,9 @@ def _make(p: dict, redo: str | None, ps: dict):
         gh.download_asset("stills", p["still"], still)
     if settings()["video"]["width"] >= 3840 and not p.get("still_ai"):
         images.to_4k(still, still)           # pictures picked before the AI upscaler existed get real 4K detail
+        if not images.LAST_AI:
+            raise Stop("The 4K upscaler didn't load on the runner, so the picture would only be stretched. "
+                       "Nothing was rendered; reply `/redo` once it's fixed.")
         p["still_ai"] = True
     fit = p.get("fire_fit")
     if fit and "zones" not in p:

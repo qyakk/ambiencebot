@@ -16,8 +16,9 @@ runs:
     - if: inputs.media == 'true'
       shell: bash
       run: |   # CPU-only PyTorch (a fraction of the default CUDA download) + the model loader for the 4K upscaler
-        pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+        pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu   # matching pair
         pip install -q spandrel
+        python -c "import torch, torchvision, spandrel; print('upscaler ready: torch', torch.__version__)"
     - if: inputs.media == 'true'
       shell: bash
       run: |
