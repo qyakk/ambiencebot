@@ -502,11 +502,14 @@ def _render(m):
     preview = out.with_name(out.stem + "_preview.mp4")  # 3 x 20 s excerpts for the approval message
     T, D = m["tile_seconds"], m["duration_seconds"]
     picks = [10, D / 2, min(T, D) - 10]  # start, middle, and straddling the first tile seam
-    g = "[0:v]split=3[s0][s1][s2];[0:a]asplit=3[t0][t1][t2];"
-    g += "".join(f"[s{i}]trim={s}:{s + 20},setpts=PTS-STARTPTS[v{i}];[t{i}]atrim={s}:{s + 20},asetpts=PTS-STARTPTS[a{i}];"
-                 for i, s in enumerate(picks))
-    g += "[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[vc][a];[vc]scale=1280:-2[v]"
-    run(["ffmpeg", "-v", "error", "-y", "-i", out, "-filter_complex", g, "-map", "[v]", "-map", "[a]",
+    # each piece is its own seeked input, scaled down first: a split of the full 4K stream would buffer minutes of
+    # decoded frames between the pieces (tens of GB) and run the machine out of memory
+    ins = []
+    for s in picks:
+        ins += ["-ss", f"{s:.3f}", "-t", "20", "-i", out]
+    g = "".join(f"[{i}:v]scale=1280:-2,setpts=PTS-STARTPTS[v{i}];[{i}:a]asetpts=PTS-STARTPTS[a{i}];" for i in range(3))
+    g += "[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[v][a]"
+    run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", g, "-map", "[v]", "-map", "[a]",
          "-c:v", "libx264", "-crf", "26", "-preset", "veryfast", "-c:a", "aac", preview])
     print(json.dumps({"video": str(out), "preview": str(preview), "tile": str(tile_copy),
                       "duration_s": ffprobe_duration(out)}))
