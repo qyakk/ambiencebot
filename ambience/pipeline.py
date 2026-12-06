@@ -309,6 +309,9 @@ def _make(p: dict, redo: str | None, ps: dict):
         p["still"], p["zones"] = still.name, _zones(still, c["effect"])
     elif not still.exists():
         gh.download_asset("stills", p["still"], still)
+    if settings()["video"]["width"] >= 3840 and not p.get("still_ai"):
+        images.to_4k(still, still)           # pictures picked before the AI upscaler existed get real 4K detail
+        p["still_ai"] = True
     fit = p.get("fire_fit")
     if fit and "zones" not in p:
         p["zones"] = {"fire": fit["fire"]}

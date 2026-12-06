@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
+        with: {media: "true"}     # the 4K upscaler needs PyTorch
       - name: Make the pictures
         env:
           THEME: ${{ inputs.theme }}

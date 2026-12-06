@@ -15,6 +15,11 @@ runs:
       run: pip install -q -r requirements.txt
     - if: inputs.media == 'true'
       shell: bash
+      run: |   # CPU-only PyTorch (a fraction of the default CUDA download) + the model loader for the 4K upscaler
+        pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+        pip install -q spandrel
+    - if: inputs.media == 'true'
+      shell: bash
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-dejavu-core > /dev/null

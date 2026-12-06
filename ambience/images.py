@@ -53,11 +53,17 @@ def generate(prompt: str, out: Path) -> Path | None:
 
 
 def to_4k(src: Path, dst: Path) -> Path:
-    """Center-crop to 16:9 and upscale to 3840x2160 (the renderer zooms inside it, so it needs the headroom)."""
+    """Center-crop to 16:9 and upscale to 3840x2160: AI x2 first (real detail), then a small Lanczos step to size."""
+    import numpy as np
+    from . import upscale
     im = Image.open(src).convert("RGB")
     w, h = im.size
     tw, th = (w, round(w * 9 / 16)) if w / h < 16 / 9 else (round(h * 16 / 9), h)
     im = im.crop(((w - tw) // 2, (h - th) // 2, (w - tw) // 2 + tw, (h - th) // 2 + th))
-    im = im.resize((3840, 2160), Image.LANCZOS).filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2))
+    # the model works from 1920x1080 (exactly half of 4K); an older Lanczos-only 4K picture is brought back down first
+    half = im.resize((1920, 1080), Image.LANCZOS)
+    big = upscale.ai_x2(np.asarray(half))
+    im = Image.fromarray(big) if big is not None else im.resize((3840, 2160), Image.LANCZOS)
+    im = im.filter(ImageFilter.UnsharpMask(radius=1.0, percent=35, threshold=3))
     im.save(dst, "PNG", optimize=True)
     return dst
