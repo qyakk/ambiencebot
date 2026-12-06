@@ -255,7 +255,7 @@ def produce(pid: str | None = None, redo: str | None = None):
         ps[pid] = {"id": pid, "concept": item["concept"], "axes": item["axes"], "length_s": int(item["length_h"] * 3600),
                    "status": "PRODUCING", "created": iso(now()), "issue": None, "video_id": None,
                    "seed": random.randrange(1, 10**6)}
-        for k in ("still", "loop", "fire_fit"):  # a picked sample picture and its animated clip or fire, if given
+        for k in ("still", "loop", "fire_fit"):  # a picked picture and its animation (a clip, or a fire/weather fit)
             if item.get(k):
                 ps[pid][k] = item[k]
     p = ps[pid]
@@ -314,7 +314,7 @@ def _make(p: dict, redo: str | None, ps: dict):
         p["still_ai"] = True
     fit = p.get("fire_fit")
     if fit and "zones" not in p:
-        p["zones"] = {"fire": fit["fire"]}
+        p["zones"] = {k: v for k, v in (("fire", fit.get("fire")), ("window", (fit.get("windows") or [None])[0])) if v}
     if "zones" not in p:
         p["zones"] = _zones(still, c["effect"])
     loop = None
@@ -322,18 +322,30 @@ def _make(p: dict, redo: str | None, ps: dict):
         loop = w / p["loop"]
         if not loop.exists():
             gh.download_asset("loops", p["loop"], loop)
-    elif fit:          # a rendered (Mantaflow) fire put into the picture: flames, smoke, shimmer, embers, firelight
+    elif fit:          # the room comes alive: a rendered (Mantaflow) fire and/or weather in the windows
         loop = w / f"{p['id']}_fireloop.mp4"
         if redo in ("still", "all") or not loop.exists():
-            el = VAULT / "elements" / fit["element"]
-            if not el.exists():
-                raise Stop(f"The fire render `{fit['element']}` isn't in the vault's elements/ folder.")
-            run(["python", TOOLS / "composite_fire.py", still, el, loop, "--fire", ",".join(str(v) for v in fit["fire"]),
-                 "--logs", str(fit["logs"]), "--seconds", str(fit.get("seconds", 16)), "--xfade", str(fit.get("xfade", 1.5)),
-                 "--start", str(fit.get("start", 30)), "--fire-scale", str(fit.get("scale", 1.35)),
-                 "--fire-lift", str(fit.get("lift", 0.22)), "--fire-black", str(fit.get("black", 50)),
-                 "--fire-sat", str(fit.get("sat", 1.4)), "--fire-soft", str(fit.get("soft", 1.4)),
-                 "--seed", str(p["seed"] % 1000)])
+            v = settings()["video"]
+            args = [still]
+            if fit.get("fire"):
+                el = VAULT / "elements" / fit["element"]
+                if not el.exists():
+                    raise Stop(f"The fire render `{fit['element']}` isn't in the vault's elements/ folder.")
+                args += [el, loop, "--fire", ",".join(str(x) for x in fit["fire"]), "--logs", str(fit["logs"]),
+                         "--fire-scale", str(fit.get("scale", 1.35)), "--fire-lift", str(fit.get("lift", 0.22)),
+                         "--fire-black", str(fit.get("black", 50)), "--fire-sat", str(fit.get("sat", 1.4)),
+                         "--fire-soft", str(fit.get("soft", 1.4)), "--front-dark", str(fit.get("front_dark", 0))]
+            else:
+                args += ["none", loop]
+            if fit.get("windows") and fit.get("weather"):
+                args += ["--windows", ";".join(",".join(str(x) for x in b) for b in fit["windows"]),
+                         "--weather", fit["weather"], "--rain-density", str(fit.get("rain_density", 1.0)),
+                         "--snow-count", str(fit.get("snow_count", 2600))]
+                if fit.get("glass_clean"):
+                    args += ["--glass-clean", fit["glass_clean"]]
+            run(["python", TOOLS / "composite_fire.py", *args, "--seconds", str(fit.get("seconds", 16)),
+                 "--xfade", str(fit.get("xfade", 1.5)), "--start", str(fit.get("start", 30)),
+                 "--size", f"{v['width']}x{v['height']}", "--fps", str(v["fps"]), "--seed", str(p["seed"] % 1000)])
     import qc_ambience
     p["dhash"] = [int(b) for b in qc_ambience.dhash(still)]
 

@@ -35,6 +35,13 @@ PROFILES = {
                   "target": -23, "words": ["blizzard wind", "snow on the glass"]},
     "tavern": {"beds": [("fire", 0), ("murmur", -8)], "events": [("clinks", 2, (-16, -12), 8)],
                "target": -21, "words": ["hearth fire", "a quiet room"]},
+    # rooms with weather outside and a fire inside: both are real recordings, the weather leads
+    "rain_fire": {"beds": [("rain", 0), ("fire", -7), ("room", -18)], "events": [("pops", 3, (-18, -12), 3)],
+                  "target": -23, "words": ["rain on the window", "a crackling wood fire"]},
+    "storm_fire": {"beds": [("storm", 0), ("fire", -8)], "events": [("thunder", 0.15, (-6, -2), 120)],
+                   "target": -24, "words": ["rain", "wind", "distant thunder", "a crackling fire"]},
+    "snow_fire": {"beds": [("fire", 0), ("wind", -16), ("room", -16)], "events": [("pops", 5, (-14, -8), 2)],
+                  "target": -23, "words": ["crackling fire", "soft winter wind"]},
 }
 PROCEDURAL = {"room", "wind", "rain-distant", "snow"}   # secondary beds we can synthesize when none are recorded
 

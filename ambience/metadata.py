@@ -7,12 +7,18 @@ from . import llm
 BANNED = re.compile(r"real (4k )?footage|filmed|shot on|recorded live|not ai|100% real|guaranteed|cure|heal|insomnia|"
                     r"immerse|journey|embark|tapestry|sanctuary|unwind", re.I)
 HEADLINE = {"fireplace": "Fireplace", "rain": "Rain", "storm": "Rain and Thunder", "snowstorm": "Snowstorm",
-            "tavern": "Tavern Hearth"}
+            "tavern": "Tavern Hearth", "rain_fire": "Rain and Fireplace", "storm_fire": "Thunderstorm and Fireplace",
+            "snow_fire": "Snowfall and Fireplace"}
+HASHTAG = {"storm": "thunderstorm", "rain_fire": "rain", "storm_fire": "thunderstorm", "snow_fire": "fireplace"}
 TAGS = {"fireplace": ["fireplace", "crackling fire", "fireplace sounds", "cozy fireplace", "fireplace ambience"],
         "rain": ["rain sounds", "rain on window", "rain for sleep", "rainy night", "rain ambience"],
         "storm": ["thunderstorm", "rain and thunder", "storm sounds", "thunder for sleep"],
         "snowstorm": ["snowstorm", "blizzard sounds", "winter ambience", "wind sounds"],
-        "tavern": ["tavern ambience", "medieval tavern", "fantasy ambience", "cozy tavern"]}
+        "tavern": ["tavern ambience", "medieval tavern", "fantasy ambience", "cozy tavern"],
+        "rain_fire": ["rain sounds", "rain on window", "fireplace", "rain and fireplace", "cozy cabin", "4k ambience"],
+        "storm_fire": ["thunderstorm", "rain and thunder", "fireplace", "storm sounds for sleep", "cozy cabin",
+                       "4k ambience"],
+        "snow_fire": ["fireplace", "snowfall", "winter ambience", "cozy cabin", "christmas ambience", "4k ambience"]}
 
 
 def _hours(sec: int) -> str:
@@ -44,7 +50,7 @@ def build(brief: dict, sound_words: list[str], used_assets: list[dict], length_s
              "and animated with code; the sound is layered from recordings and checked by a person before upload."]
     if credits:
         lines += ["", "Sound credits:"] + credits
-    lines += ["", f"#{prof if prof != 'storm' else 'thunderstorm'}ambience #sleepsounds #longnightinn"]
+    lines += ["", f"#{HASHTAG.get(prof, prof)}ambience #sleepsounds #longnightinn"]
     tags = TAGS.get(prof, []) + ["ambience", "sleep sounds", "study ambience", place.lower(),
                                  f"{length_s // 3600} hours", "long night inn"]
     seen, tags_out = set(), []

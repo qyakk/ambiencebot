@@ -214,8 +214,11 @@ def check_still(path, published):
     try:
         import pytesseract
         from PIL import Image
-        txt = pytesseract.image_to_string(Image.open(path)).strip()
-        add("still_text_watermark", "PASS" if len(re.sub(r"\W", "", txt)) < 4 else "FAIL", f"OCR found: {txt[:60]!r}")
+        # only confident, word-shaped finds count: rain streaks, bark and needles read as low-confidence garbage
+        d = pytesseract.image_to_data(Image.open(path), output_type=pytesseract.Output.DICT)
+        words = [w for w, c in zip(d["text"], d["conf"]) if float(c) >= 75 and re.fullmatch(r"[A-Za-z]{3,}|\d{3,}", w.strip())]
+        real = len(words) >= 2 or any(len(w) >= 5 for w in words)
+        add("still_text_watermark", "FAIL" if real else "PASS", f"OCR words: {words[:8]}" if words else "no text")
     except ImportError:
         add("still_text_watermark", "WARN", "pytesseract not installed; check by eye")
 

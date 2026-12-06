@@ -12,6 +12,15 @@ CONCEPTS = [
     {"code": "XM-03", "pillar": "Christmas", "place": "The Stocking Mantel", "template": "fireplace", "sound": "fireplace",
      "effect": "embers", "seed": "a stone fireplace with stockings on the mantel between two snowy lit trees",
      "months": [11, 12]},
+    {"code": "XM-04", "pillar": "Christmas", "place": "The Snowed-In Christmas Loft", "template": "fireplace",
+     "sound": "snow_fire", "effect": "snow", "seed": "a dark cabin living room on Christmas night, a lit tree, a stone "
+     "fireplace and a huge window full of falling snow", "months": [11, 12]},
+    {"code": "RA-10", "pillar": "Rain Rooms", "place": "The Rain Cabin Bedroom", "template": "rain_room",
+     "sound": "rain_fire", "effect": "rain", "seed": "a cabin bedroom in a pine forest, the bed facing tall rainy windows, "
+     "a small wood stove glowing in the corner"},
+    {"code": "ST-05", "pillar": "Storm Watch", "place": "The Thunderstorm Hearth Room", "template": "fireplace",
+     "sound": "storm_fire", "effect": "rain", "seed": "a hearth room in a storm, a leather armchair by a big stone "
+     "fireplace, rain streaming down a tall arched window"},
     {"code": "HE-01", "pillar": "Hearths", "place": "The Ferryman's Cabin", "template": "fireplace", "sound": "fireplace",
      "effect": "embers", "seed": "a small log cabin by a frozen river, a stone fireplace, the third night of a snowstorm",
      "months": [10, 11, 12, 1, 2, 3]},

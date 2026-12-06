@@ -8,11 +8,11 @@ publish_slots: ["Mon 19:30", "Wed 19:30", "Fri 19:30"]
 lead_days_min: 1                     # never schedule a video less than a day ahead
 
 video:
-  length_h: 3                        # 1 or 3 for now; 8 and 10 once 10 videos pass QC with no manual fixes
-  width: 1920
-  height: 1080
+  length_h: 8                        # 4K at crf 20 is about 5 GB an hour: 8 h fits a free runner's disk with room to spare
+  width: 3840                        # 4K from Dec 2026 (AI-upscaled pictures, weather and fire composited at 4K)
+  height: 2160
   fps: 30
-  tile_seconds: 300
+  tile_seconds: 64                   # 4 loops of a 16 s animation; the rest of the video is stream-copied tiles
   encoder: libx264                   # GitHub's runners have no GPU
   crf: 20
   x264_preset: medium
