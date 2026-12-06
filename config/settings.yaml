@@ -31,6 +31,11 @@ concept_cooldown_days: 21
 min_axis_difference: 2
 max_review_open: 3                   # stop producing when this many videos wait for your review
 
+# Titles and descriptions are also published in these languages (YouTube shows each viewer their own).
+# "a|b" = use a, or b if YouTube calls it that. The videos have no speech, so there is nothing to subtitle.
+languages: [es, pt, fr, de, it, nl, pl, ru, uk, tr, ar, hi, bn, id, ms, vi, th, ja, ko, "zh-Hans|zh-CN",
+            "zh-Hant|zh-TW", "fil|tl", sv, da, "no|nb", fi, cs, ro, hu, el, "he|iw", sk, hr, sr, bg, ta, ur]
+
 youtube:
   category_id: "24"
   oauth_redirect: "https://qyakk.github.io/sixstartimes/oauth.html"   # same page and OAuth client as gta6bot

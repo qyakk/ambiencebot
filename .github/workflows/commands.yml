@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 20
     env:
       VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+      XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

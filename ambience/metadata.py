@@ -65,3 +65,35 @@ def story(c: dict, axes: dict) -> str:
         'Return JSON {"story": "..."}', temperature=0.8)
     s = (out or {}).get("story", "") if isinstance(out, dict) else ""
     return s.strip() if s and len(s) < 260 and not BANNED.search(s) else fallback
+
+
+def translate(title: str, description: str, langs: list[str]) -> dict:
+    """Title and description in other languages, for YouTube's localizations: each viewer sees the version in their
+    own language, and search matches it. The hashtag line stays as it is."""
+    lines = description.rstrip().split("\n")
+    tags_line = lines[-1] if lines and lines[-1].startswith("#") else ""
+    body = "\n".join(lines[:-1] if tags_line else lines).rstrip()
+    out = {}
+    for i in range(0, len(langs), 6):
+        batch = langs[i:i + 6]
+        res = llm.chat(
+            "Translate this YouTube title and description for a calm ambience video into each of these languages "
+            f"(YouTube language codes): {', '.join(batch)}. Translate naturally, the way a native speaker would write it, "
+            "keep the calm tone, keep the '·' separator and the number of hours in the title, keep the line breaks, "
+            "no emoji, add nothing. Keep the channel name Long Night Inn and the room's name in English if a translation "
+            'would sound odd. Return JSON {"<code>": {"title": "...", "description": "..."}, ...} with every code.\n\n'
+            f"TITLE:\n{title}\n\nDESCRIPTION:\n{body}", temperature=0.2)
+        for code in batch:
+            v = (res or {}).get(code)
+            if not isinstance(v, dict):
+                continue
+            t = str(v.get("title", "")).replace("<", "").replace(">", "").strip()
+            d = str(v.get("description", "")).replace("<", "").replace(">", "").strip()
+            if not t or not d or len(t) > 100:
+                continue
+            if tags_line:
+                d += "\n\n" + tags_line
+            while len(d.encode()) > 4900:
+                d = d[:-50]
+            out[code] = {"title": t, "description": d}
+    return out

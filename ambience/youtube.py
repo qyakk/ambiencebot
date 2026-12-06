@@ -113,10 +113,8 @@ def upload(video: Path, meta: dict, thumb: Path | None) -> str:
     from googleapiclient.http import MediaFileUpload
     yt = service()
     from googleapiclient.errors import HttpError, ResumableUploadError
-    desc = meta["description"].replace("<", "").replace(">", "")
-    while len(desc.encode()) > 4900:            # the limit is 5000 bytes, not characters
-        desc = desc[:-50]
-    body = {"snippet": {"title": meta["title"].replace("<", "").replace(">", "")[:100], "description": desc,
+    title, desc = _clean(meta)
+    body = {"snippet": {"title": title, "description": desc,
                         "tags": meta["tags"], "categoryId": settings()["youtube"]["category_id"],
                         "defaultLanguage": "en"},
             "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}}
@@ -157,11 +155,29 @@ def set_thumbnail(vid: str, thumb: Path):
         log.warning("Thumbnail not set: %s", ex)
 
 
+def _clean(meta: dict) -> tuple[str, str]:
+    title = meta["title"].replace("<", "").replace(">", "")[:100]
+    desc = meta["description"].replace("<", "").replace(">", "")
+    while len(desc.encode()) > 4900:            # the limit is 5000 bytes, not characters
+        desc = desc[:-50]
+    return title, desc
+
+
 def update_meta(vid: str, meta: dict):
-    yt = service()
-    yt.videos().update(part="snippet", body={"id": vid, "snippet": {
-        "title": meta["title"][:100], "description": meta["description"][:4900], "tags": meta["tags"],
-        "categoryId": settings()["youtube"]["category_id"], "defaultLanguage": "en"}}).execute()
+    """Title, description and tags, plus the translations when they were made for the current title."""
+    title, desc = _clean(meta)
+    body = {"id": vid, "snippet": {"title": title, "description": desc, "tags": meta["tags"],
+                                   "categoryId": settings()["youtube"]["category_id"], "defaultLanguage": "en"}}
+    part = "snippet"
+    if meta.get("localizations") and meta.get("loc_for") == meta["title"]:
+        body["localizations"], part = meta["localizations"], "snippet,localizations"
+    service().videos().update(part=part, body=body).execute()
+
+
+def languages() -> set[str]:
+    """Language codes YouTube accepts for titles and descriptions (an unknown code fails the whole request)."""
+    r = service().i18nLanguages().list(part="snippet", hl="en_US").execute()
+    return {it["snippet"]["hl"] for it in r.get("items", [])} | {it["id"] for it in r.get("items", [])}
 
 
 def schedule(vid: str, publish_at: str):

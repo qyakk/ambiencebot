@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       project: {description: "Project id (empty = next in the queue)", required: false, default: ""}
-      redo: {description: "still | audio | title | thumbnail | all (empty = new video)", required: false, default: ""}
+      redo: {description: "still | audio | title | thumbnail | translate | all (empty = new video)", required: false, default: ""}
   schedule:
     - cron: "17 */6 * * *"      # backup: picks up the queue if a dispatch was missed
 permissions:

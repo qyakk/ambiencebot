@@ -16,6 +16,7 @@ COMMANDS = """**Reply with one of these:**
 - `/approve 2026-12-16 19:30` schedules it for that time (ET)
 - `/title 2` or `/thumb 3` switches to another option
 - `/redo still`, `/redo audio`, `/redo title` or `/redo thumbnail` makes that part again
+- `/translate` makes the title and description in other languages again
 - `/reject` deletes the private video"""
 
 
@@ -180,12 +181,38 @@ def _manifest(p: dict, c: dict, still: Path, w: Path, audio_block: dict, used: l
             "x264_preset": v["x264_preset"], "workdir": str(w), "out": str(w / f"{p['id']}.mp4")}
 
 
+def _localize(meta: dict, meta_f: Path, force: bool = False) -> int:
+    """Translate the title and description (kept in meta.json, so it happens once per title). Returns the count."""
+    langs = settings().get("languages") or []
+    if not langs:
+        return 0
+    if force or meta.get("loc_for") != meta["title"] or not meta.get("localizations"):
+        ok = youtube.languages()
+        want = [next((a for a in alt.split("|") if a in ok), None) for alt in langs]
+        want = [w for w in want if w]
+        meta["localizations"] = metadata.translate(meta["title"], meta["description"], want)
+        meta["loc_for"] = meta["title"]
+        meta_f.write_text(json.dumps(meta, indent=1))
+        log.info("Translated the title and description into %d languages", len(meta["localizations"]))
+    return len(meta["localizations"])
+
+
+def _localize_quietly(vid: str, meta: dict, meta_f: Path):
+    try:
+        if _localize(meta, meta_f):
+            youtube.update_meta(vid, meta)
+    except Exception as ex:                     # translations are a bonus: never lose a video over them
+        log.warning("Translations not added: %s", ex)
+
+
 def _review_body(p: dict, meta: dict, qc: dict, thumb_urls: list[str], ps: dict) -> str:
     warns = [f"- {r['check']}: {r['detail']}" for r in qc.get("checks", []) if r["status"] != "PASS"]
     tsel, msel = p.get("thumb_choice", 1), meta["title"]
     out = [f"## {meta['title']}",
            f"**Private on YouTube:** https://youtu.be/{p['video_id']} (only you can watch it, signed in to the channel)",
-           f"**QC:** {qc.get('status', '?')}" + ("\n" + "\n".join(warns) if warns else ""), "",
+           f"**QC:** {qc.get('status', '?')}" + ("\n" + "\n".join(warns) if warns else ""),
+           f"**Languages:** English + {len(meta.get('localizations') or {})} translations of the title and description "
+           "(YouTube shows each viewer their own language)", "",
            "### Thumbnails (in use: " + str(tsel) + ")", " ".join(f"**{i}** ![]({u})" for i, u in enumerate(thumb_urls, 1)),
            "", "### Titles"]
     out += [f"{i}. {t}" + (" (in use)" if t == msel else "") for i, t in enumerate(meta["title_options"], 1)]
@@ -201,6 +228,13 @@ def produce(pid: str | None = None, redo: str | None = None):
         log.warning("No YouTube login yet: videos wait in the queue until the 'YouTube login' workflow has run")
         if pid and pid in ps:
             _tell(ps[pid], "Waiting for the YouTube login. Run the **YouTube login** workflow, then send the same reply again.")
+        return
+    if pid and redo == "translate":
+        p, d = ps[pid], project_dir(pid)
+        meta = json.loads((d / "meta.json").read_text())
+        n = _localize(meta, d / "meta.json", force=True)
+        youtube.update_meta(p["video_id"], meta)
+        log.info("%s: title and description in English + %d languages", pid, n)
         return
     if pid is None:
         if any(p["status"] == "PRODUCING" for p in ps.values()):
@@ -320,6 +354,7 @@ def _make(p: dict, redo: str | None, ps: dict):
 
     if redo in ("title", "thumbnail") and p.get("video_id"):
         youtube.update_meta(p["video_id"], meta)
+        _localize_quietly(p["video_id"], meta, meta_f)
         youtube.set_thumbnail(p["video_id"], thumb)
         qc = json.loads((d / "qc.json").read_text()) if (d / "qc.json").exists() else {}
     else:
@@ -343,6 +378,7 @@ def _make(p: dict, redo: str | None, ps: dict):
             except Exception as ex:
                 log.warning("Couldn't delete the old private version: %s", ex)
         p["video_id"] = youtube.upload(video, meta, thumb)
+        _localize_quietly(p["video_id"], meta, meta_f)
         st = youtube.wait_processed(p["video_id"], minutes=45)
         log.info("YouTube processing: %s", st.get("processingDetails", {}).get("processingStatus"))
     p["status"] = "REVIEW"
@@ -412,6 +448,7 @@ def command(issue: int, body: str, who: str):
             meta["title"] = meta["title_options"][k - 1]
             (d / "meta.json").write_text(json.dumps(meta, indent=1))
             youtube.update_meta(p["video_id"], meta)
+            _localize_quietly(p["video_id"], meta, d / "meta.json")
             save_projects(ps)
             return gh.comment(issue, f"Title is now: **{meta['title']}**")
         if not 1 <= k <= len(p.get("thumbs", [])):
@@ -421,6 +458,14 @@ def command(issue: int, body: str, who: str):
         p["thumb_choice"] = k
         save_projects(ps)
         return gh.comment(issue, f"Thumbnail {k} is set.")
+    if cmd == "/translate":
+        if not p.get("video_id"):
+            return gh.comment(issue, "This video isn't on YouTube yet.")
+        meta = json.loads((d / "meta.json").read_text())
+        n = _localize(meta, d / "meta.json", force=True)
+        youtube.update_meta(p["video_id"], meta)
+        save_projects(ps)
+        return gh.comment(issue, f"The title and description are now in English + {n} other languages.")
     if cmd == "/redo":
         what = (args[0].lower() if args else "all").rstrip("s")
         if what not in ("still", "audio", "title", "thumbnail", "all"):
