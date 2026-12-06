@@ -102,7 +102,7 @@ def main():
     # --- paint out the picture's flames above the logs (keep logs and embers), darken the firebox behind
     # only the bright flames inside the fire opening (not warm-lit stone around it)
     inner = ((cols >= fx0 * W) & (cols <= fx1 * W) & (rows >= (fy0 - 0.03) * H) & (rows <= (log_top + 0.04) * H)).astype(np.float32)
-    flame = ((Vv > 150) & (Hh < 32) & (Ss > 70)).astype(np.float32) * inner
+    flame = (((Vv > 150) & (Hh < 32) & (Ss > 70)) | (Vv > 215)).astype(np.float32) * inner   # incl. white-hot tips
     core = cv2.GaussianBlur(flame, (0, 0), 3 * k)
     hole = (cv2.dilate((core > 0.25).astype(np.uint8), np.ones((int(9 * k) | 1,) * 2, np.uint8)) > 0) & (inner > 0)
     small = cv2.resize(img, (W // 2, H // 2)); hm = cv2.resize(hole.astype(np.uint8) * 255, (W // 2, H // 2))
