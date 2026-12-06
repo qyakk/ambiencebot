@@ -217,24 +217,38 @@ def render_tile(m, workdir):
     return tile
 
 
-def loop_tile(m, workdir):
-    """Tile from an animated clip (AI or 3D) instead of a still. The clip's end is crossfaded into its start, so it
-    repeats with no jump, and the tile holds a whole number of loops so tile-to-tile joins are seamless too."""
+def _decode(m):
+    """Frames of the loop clip, one at a time (a 16 s 4K clip is 12 GB raw: never hold it all)."""
     W, H, FPS = m["width"], m["height"], m["fps"]
     vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}"
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", m["loop_video"], "-vf", vf, "-f", "rawvideo",
-                          "-pix_fmt", "bgr24", "-"], capture_output=True, check=True).stdout
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", m["loop_video"], "-vf", vf, "-f", "rawvideo",
+                          "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE, bufsize=W * H * 3 * 2)
     fsz = W * H * 3
-    n = len(raw) // fsz
+    while True:
+        b = p.stdout.read(fsz)
+        if len(b) < fsz:
+            break
+        yield np.frombuffer(b, np.uint8).reshape(H, W, 3)
+    p.stdout.close()
+    p.wait()
+
+
+def loop_tile(m, workdir):
+    """Tile from an animated clip (AI, 3D or composited) instead of a still. The clip's end is crossfaded into its
+    start, so it repeats with no jump, and the tile holds a whole number of loops so tile-to-tile joins are seamless
+    too. Streams the clip (decoded once per loop) and keeps only the few frames it blends."""
+    W, H, FPS = m["width"], m["height"], m["fps"]
+    want = max(1, int(round(m.get("loop_xfade_s", 0.6) * FPS)))
+    head, n = [], 0
+    for fr in _decode(m):                    # count frames, keep the head that the tail fades into
+        if n < want:
+            head.append(fr.copy())
+        n += 1
     if n < FPS * 2:
         sys.exit(f"loop clip too short: {n} frames")
-    frames = np.frombuffer(raw[: n * fsz], np.uint8).reshape(n, H, W, 3)
-    d = max(1, min(int(round(m.get("loop_xfade_s", 0.6) * FPS)), n // 4))
-    loop = list(frames[d:n - d])
-    for j in range(d):                       # tail fades into the head: ... f[n-d+j] -> f[j] -> f[d] ...
-        a = (j + 1) / (d + 1)
-        loop.append((frames[n - d + j].astype(np.float32) * (1 - a) + frames[j].astype(np.float32) * a).astype(np.uint8))
-    L = len(loop)
+    d = max(1, min(want, n // 4))
+    head = head[:d]
+    L = n - d
     reps = max(1, int(round(m["tile_seconds"] * FPS / L)))
     m["tile_seconds"] = reps * L / FPS       # the tile is an exact number of loops
     tile = workdir / "tile.mp4"
@@ -242,8 +256,14 @@ def loop_tile(m, workdir):
                             "-r", str(FPS), "-i", "-", *video_encoder_args(m), "-movflags", "+faststart", str(tile)],
                            stdin=subprocess.PIPE)
     for r in range(reps):
-        for f in loop:
-            enc.stdin.write(f.tobytes())
+        for i, fr in enumerate(_decode(m)):  # ... f[d..n-d-1], then f[n-d+j] fading into f[j] -> f[d] ...
+            if i < d:
+                continue
+            if i < n - d:
+                enc.stdin.write(fr.tobytes())
+            elif i < n:
+                j = i - (n - d); a = (j + 1) / (d + 1)
+                enc.stdin.write((fr.astype(np.float32) * (1 - a) + head[j].astype(np.float32) * a).astype(np.uint8).tobytes())
         print(f"  loop {r + 1}/{reps} ({L / FPS:.1f} s each)", flush=True)
     enc.stdin.close()
     if enc.wait() != 0:
