@@ -448,7 +448,10 @@ def command(issue: int, body: str, who: str):
         youtube.schedule(p["video_id"], iso(when))
         pl = settings()["youtube"].get("playlists", {}).get(scenes.concept(p["concept"])["pillar"])
         if pl and not moving:
-            youtube.add_to_playlist(p["video_id"], pl)
+            try:                         # the video is already scheduled: a playlist hiccup mustn't undo that
+                youtube.add_to_playlist(p["video_id"], pl)
+            except Exception as e:
+                log.warning("playlist add failed for %s: %s", p["video_id"], e)
         p.update(status="SCHEDULED", publish_at=iso(when), approved_by=who)
         pub = load("published_hashes.json", {})
         pub[p["id"]] = p.get("dhash", [])
