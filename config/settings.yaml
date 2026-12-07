@@ -40,7 +40,11 @@ youtube:
   category_id: "24"
   oauth_redirect: "https://qyakk.github.io/sixstartimes/oauth.html"   # same page and OAuth client as gta6bot
   client_id: "256212829561-ke7imnemk3r2v5lnn7pmm2femim42u6s.apps.googleusercontent.com"   # public; the page uses this one
-  playlists: {}                      # pillar -> playlist id, filled in once the playlists exist
+  playlists:                         # pillar -> playlist id: a video joins its playlist when it's approved
+    Christmas: "PLNWnDRMIvojo"         # Christmas Fireplace Ambience
+    Rain Rooms: "PLX4YxceYDV3o"        # Rain and Thunderstorm Sounds for Sleep
+    Storm Watch: "PLX4YxceYDV3o"
+    City Nights: "PLX4YxceYDV3o"
 
 notify:
   ntfy_server: "https://ntfy.sh"     # topic comes from the NTFY_TOPIC secret (optional)
