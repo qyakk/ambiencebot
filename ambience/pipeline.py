@@ -445,6 +445,19 @@ def command(issue: int, body: str, who: str):
             return gh.comment(issue, "Use `/approve` or `/approve 2026-12-16 19:30` (ET).")
         if when < now() + dt.timedelta(minutes=10):
             return gh.comment(issue, "That time has passed or is too close. Pick a time at least 10 minutes ahead.")
+        # never go public while YouTube is still making the HD/4K versions: the first viewers would get a blurry
+        # video and leave, and those first minutes decide who else is shown it
+        try:
+            st = youtube.status(p["video_id"])
+            ready = (st.get("processingDetails", {}).get("processingStatus") == "succeeded"
+                     and st.get("contentDetails", {}).get("definition") == "hd")
+        except Exception as e:
+            log.warning("couldn't read processing status: %s", e)
+            ready = True
+        if not ready and when < now() + dt.timedelta(hours=12):
+            return gh.comment(issue, "YouTube hasn't finished the HD/4K versions of this video yet, so going public now "
+                                     "would show the first viewers a blurry picture. Pick a time at least 12 hours "
+                                     "ahead, or try again later.")
         youtube.schedule(p["video_id"], iso(when))
         pl = settings()["youtube"].get("playlists", {}).get(scenes.concept(p["concept"])["pillar"])
         if pl and not moving:
