@@ -440,8 +440,8 @@ def command(issue: int, body: str, who: str):
             when = dt.datetime.strptime(" ".join(args[:2]), "%Y-%m-%d %H:%M").replace(tzinfo=tz) if args else next_slot(ps)
         except ValueError:
             return gh.comment(issue, "Use `/approve` or `/approve 2026-12-16 19:30` (ET).")
-        if when < now() + dt.timedelta(minutes=30):
-            return gh.comment(issue, "That time has passed or is too close. Pick a time at least 30 minutes ahead.")
+        if when < now() + dt.timedelta(minutes=10):
+            return gh.comment(issue, "That time has passed or is too close. Pick a time at least 10 minutes ahead.")
         youtube.schedule(p["video_id"], iso(when))
         pl = settings()["youtube"].get("playlists", {}).get(scenes.concept(p["concept"])["pillar"])
         if pl and not moving:
