@@ -54,6 +54,9 @@ def main():
     ap.add_argument("--fire-black", type=float, default=30, help="cut the faint haze below this level")
     ap.add_argument("--fire-sat", type=float, default=1.35, help="flame colour saturation")
     ap.add_argument("--fire-soft", type=float, default=1.0, help="blur (px) that smooths fine simulation grain")
+    ap.add_argument("--fire-stretch", type=float, default=1.0, help="taller (>1) or flatter flames than the element")
+    ap.add_argument("--hole-fill", type=float, default=0.30, help="brightness of the firebox where the picture's "
+                    "own flames were painted out (0.3 = dark soot; higher when the new flames are smaller)")
     ap.add_argument("--front-dark", type=float, default=0, help="pixels darker than this anywhere in the fire opening "
                     "stay in front of the flames (a stove's door frame); 0 = only the logs")
     a = ap.parse_args()
@@ -111,7 +114,7 @@ def main():
     filled = cv2.resize(cv2.inpaint(small, hm, 9, cv2.INPAINT_TELEA), (W, H), interpolation=cv2.INTER_CUBIC)
     feather = np.clip((log_top * H - rows) / (0.07 * H) + 0.15, 0, 1)
     hf = (cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 5 * k) * feather)[..., None]
-    base = img.astype(np.float32) * (1 - hf) + cv2.GaussianBlur(filled, (0, 0), 6 * k).astype(np.float32) * 0.30 * hf
+    base = img.astype(np.float32) * (1 - hf) + cv2.GaussianBlur(filled, (0, 0), 6 * k).astype(np.float32) * a.hole_fill * hf
 
     # --- logs stay in front of the new flames
     logs = ((Vv < 105) & (rows > (log_top - 0.03) * H)).astype(np.float32) * box
@@ -126,7 +129,7 @@ def main():
 
     # --- placement of the rendered fire
     eh, ew = cv2.imread(files[0]).shape[:2] if has_fire else (1, 1)
-    bw = int((fx1 - fx0) * W * a.fire_scale); bh = int(bw * eh / ew)
+    bw = int((fx1 - fx0) * W * a.fire_scale); bh = int(bw * eh / ew * a.fire_stretch)
     ex0 = int((fx0 + fx1) / 2 * W - bw / 2)
     ey1 = int(log_top * H + a.fire_lift * bh); ey0 = ey1 - bh
     ramp = np.clip((bh - 1 - np.arange(bh)) / (0.10 * bh), 0, 1).astype(np.float32)[:, None, None]

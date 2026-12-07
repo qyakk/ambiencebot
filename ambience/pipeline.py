@@ -337,7 +337,8 @@ def _make(p: dict, redo: str | None, ps: dict):
                 args += [el, loop, "--fire", ",".join(str(x) for x in fit["fire"]), "--logs", str(fit["logs"]),
                          "--fire-scale", str(fit.get("scale", 1.35)), "--fire-lift", str(fit.get("lift", 0.22)),
                          "--fire-black", str(fit.get("black", 50)), "--fire-sat", str(fit.get("sat", 1.4)),
-                         "--fire-soft", str(fit.get("soft", 1.4)), "--front-dark", str(fit.get("front_dark", 0))]
+                         "--fire-soft", str(fit.get("soft", 1.4)), "--front-dark", str(fit.get("front_dark", 0)),
+                         "--fire-stretch", str(fit.get("stretch", 1.0)), "--hole-fill", str(fit.get("hole_fill", 0.30))]
             else:
                 args += ["none", loop]
             if fit.get("windows") and fit.get("weather"):
