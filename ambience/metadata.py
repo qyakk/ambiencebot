@@ -36,15 +36,18 @@ def build(brief: dict, sound_words: list[str], used_assets: list[dict], length_s
               f"{head} in {place} · {hrs} for Sleep and Study",
               f"{place} · {hrs} of {sound_words[0].title()}, No Music"]
     out = llm.chat(
-        "Write 3 YouTube titles for a long ambience video. Plain, calm, specific, under 80 characters, title case, "
+        "Write 3 YouTube titles for a long ambience video. Plain, calm, specific, at most 60 characters (search and "
+        "suggestions cut longer ones off), main sound words first, title case, "
         "no emoji, no ALL CAPS, no claims about health, no words like 'immerse' or 'journey'. Each must name the place "
         f"and end with ' · {hrs}'. Place: {place}. Scene: {story}. Main sound: {head}. Weather: {weather}. "
         'Return JSON {"titles": [..3..]}', temperature=0.7)
     if out and isinstance(out.get("titles"), list):
-        good = [t.strip() for t in out["titles"] if isinstance(t, str) and len(t) <= 100 and not BANNED.search(t)]
+        good = [t.strip() for t in out["titles"] if isinstance(t, str) and len(t) <= 66 and not BANNED.search(t)]
         titles = (good + titles)[:3]
+    titles.sort(key=lambda t: len(t) > 60)          # the ones that show in full first
     credits = [r["attribution_text"] for r in used_assets if r.get("attribution_required") == "yes" and r.get("attribution_text")]
-    lines = [story, "",
+    # first line echoes the title's words (what YouTube and Google read first to decide who it's for)
+    lines = [f"{hrs} of {head.lower()} in {place}, for sleep, study and relaxing.", "", story, "",
              f"{hrs} of {', '.join(sound_words)}. No talking and no music.",
              "Leave it on to fall asleep, to get some work done, or just to keep the room warm.", "",
              "How this was made: the room is imagined, not a real place. The picture was made with AI image tools "
