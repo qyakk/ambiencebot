@@ -1,9 +1,9 @@
 """Animate a still room picture as a seamless loop: a rendered fire (frames on black, or a video of them) and/or
-the weather in the windows (rain on the glass and outside, snow), plus candles and fairy lights.
+the weather in the windows (rain on the glass and outside, snow), plus living candle flames and bulbs.
 
 Adds around the fire: the picture's logs kept in front, flames lighting the firebox, heat shimmer above the
 flames, faint smoke, glowing ash and charred log glow that breathe, embers rising from the logs, firelight on
-the room that follows the real fire brightness, flickering candles and twinkling fairy lights.
+the room that follows the real fire brightness, candle flames that sway and breathe, and bulbs with a faint shimmer.
 
 python composite_fire.py picture.jpg frames_dir|fire.mp4|none out.mp4 [--fire x0,y0,x1,y1 --logs y]
     [--windows "x0,y0,x1,y1;..." --weather rain|snow|storm] [--seconds 16] [--xfade 1.5] [--size 3840x2160]
@@ -21,6 +21,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import weather as wx  # noqa: E402
+import lights as lt  # noqa: E402
 
 
 def pnoise(h, w, scale, rng, aniso=1.0):
@@ -42,13 +43,14 @@ def main():
     ap.add_argument("--windows", default="", help="window boxes x0,y0,x1,y1 (fractions), ';' between windows")
     ap.add_argument("--weather", default="", help="rain | snow | storm")
     ap.add_argument("--glass-clean", default="", help="none | specks (default: none for rain, specks otherwise)")
-    ap.add_argument("--rain-density", type=float, default=1.0); ap.add_argument("--snow-count", type=int, default=2600)
+    ap.add_argument("--rain-density", type=float, default=1.0); ap.add_argument("--snow-count", type=int, default=3200)
     ap.add_argument("--seconds", type=float, default=20); ap.add_argument("--xfade", type=float, default=1.5)
     ap.add_argument("--size", default="1920x1080"); ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--fire-scale", type=float, default=1.25); ap.add_argument("--fire-gain", type=float, default=1.0)
     ap.add_argument("--fire-lift", type=float, default=0.10, help="flame bed below the log tops, fraction of fire height")
     ap.add_argument("--start", type=int, default=0, help="first rendered frame to use (skip the warm-up)")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--candles", default="", help="candle/lantern flames x,y_tip,y_wick (fractions) ';' between")
     ap.add_argument("--fire-black", type=float, default=30, help="cut the faint haze below this level")
     ap.add_argument("--fire-sat", type=float, default=1.35, help="flame colour saturation")
     ap.add_argument("--fire-soft", type=float, default=1.0, help="blur (px) that smooths fine simulation grain")
@@ -83,7 +85,7 @@ def main():
         img = np.clip(wx.clean_glass(img, glass, k, level), 0, 255).astype(np.uint8)
         wrng = np.random.default_rng(a.seed + 101)
         if a.weather == "snow":
-            outside_rain = wx.Falling("snow", glass, N, k, wrng, a.snow_count, wind=0.06, color=(240, 236, 230))
+            outside_rain = wx.Falling("snow", glass, N, k, wrng, a.snow_count, wind=0.06, color=(240, 236, 230), fps=FPS)
         else:
             storm = a.weather == "storm"
             outside_rain = wx.Falling("rain", glass, N, k, wrng, 1300 if storm else 900, wind=0.22 if storm else 0.10)
@@ -164,24 +166,12 @@ def main():
     X, Y = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     fall = np.exp(-(((X - fcx) / (0.55 * W)) ** 2 + ((Y - fcy) / np.where(Y > fcy, 0.75 * H, 0.5 * H)) ** 2))[..., None]
 
-    # --- candles and fairy lights
-    bm = (Vv > 236).astype(np.uint8)
-    n, lab, st, cen = cv2.connectedComponentsWithStats(bm, 8)
-    lights, candles = [], []
-    for i in range(1, n):
-        x, y, w_, h_, area = st[i]; cx, cy = cen[i]
-        if box[int(cy), int(cx)] > 0: continue
-        if glass is not None and glass[int(cy), int(cx)] > 0.3: continue   # sky glints aren't lights
-        if area <= 70 * k * k and rng.random() < 0.6:
-            lights.append((cx, cy, max(3.0, math.sqrt(area) * 1.6), int(rng.integers(1, 4)), rng.random(), rng.uniform(0.25, 0.5)))
-        elif 70 * k * k < area <= 1500 * k * k and h_ >= w_ * 1.1:
-            candles.append((cx, cy, math.sqrt(area) * 1.3, rng.random()))
-    kern = {}
-    def blob(r):
-        key = round(r, 1)
-        if key not in kern:
-            s = int(r * 3) | 1; g = cv2.getGaussianKernel(2 * s + 1, r); kern[key] = ((g @ g.T) / (g @ g.T).max()).astype(np.float32)
-        return kern[key]
+    # --- candle and lantern flames that move, bulbs that stay steady
+    excl = box.copy()
+    if glass is not None:
+        excl = np.maximum(excl, glass)
+    pts = [tuple(float(v) for v in p.split(",")) for p in a.candles.split(";") if p.strip()]
+    lamps = lt.Lights(img, N, FPS, k, np.random.default_rng(a.seed + 202), exclude=excl, flames=pts)
 
     # --- embers from the logs: each repeats a whole number of times per loop
     mg = 0.15 * (fx1 - fx0)
@@ -235,18 +225,8 @@ def main():
         else:
             frame = base.copy()
 
-        # candles flicker, fairy lights twinkle
-        gain = np.ones((H, W), np.float32)
-        for (cx, cy, r, kk, ph, depth) in lights:
-            b = blob(r); s = b.shape[0] // 2; x0, y0 = int(cx) - s, int(cy) - s
-            if x0 < 0 or y0 < 0 or x0 + b.shape[1] > W or y0 + b.shape[0] > H: continue
-            gain[y0:y0 + b.shape[0], x0:x0 + b.shape[1]] += depth * math.sin(2 * math.pi * (kk * t / L + ph)) * b
-        for (cx, cy, r, ph) in candles:
-            b = blob(r * 1.4); s = b.shape[0] // 2; x0, y0 = int(cx) - s, int(cy) - s
-            if x0 < 0 or y0 < 0 or x0 + b.shape[1] > W or y0 + b.shape[0] > H: continue
-            v = 0.14 * (math.sin(2 * math.pi * (23 * t / L + ph)) + 0.6 * math.sin(2 * math.pi * (41 * t / L + ph * 3)))
-            gain[y0:y0 + b.shape[0], x0:x0 + b.shape[1]] += v * b
-        frame *= gain[..., None]
+        # candle flames sway and breathe, bulbs shimmer faintly
+        frame = lamps.apply(frame, f)
 
         # embers rising from the logs
         layer = np.zeros((H, W), np.float32) if em else None
@@ -269,7 +249,7 @@ def main():
 
         enc.stdin.write(np.clip(frame, 0, 255).astype(np.uint8).tobytes())
     enc.stdin.close(); enc.wait()
-    print("done", N, "frames,", len(lights), "lights,", len(candles), "candles,",
+    print("done", N, "frames,", len(lamps.bl), "bulbs,", len(lamps.fl), "flames,",
           f"weather {a.weather or 'none'} in {len(windows)} window(s)")
 
 

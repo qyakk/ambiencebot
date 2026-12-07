@@ -157,8 +157,8 @@ class RainOnGlass:
 
 class Falling:
     """Rain streaks or snowflakes outside, at several depths. kind: rain | snow."""
-    def __init__(self, kind, mask, N, k, rng, count, wind=0.12, color=(205, 200, 190)):
-        self.kind, self.N, self.k, self.mask = kind, N, k, mask
+    def __init__(self, kind, mask, N, k, rng, count, wind=0.12, color=(205, 200, 190), fps=30):
+        self.kind, self.N, self.k, self.mask, self.fps = kind, N, k, mask, fps
         H, W = mask.shape
         ys, xs = np.nonzero(mask > 0.3)
         self.ok = len(xs) > 0
@@ -173,9 +173,12 @@ class Falling:
                 laps = int(rng.integers(6, 14) * (0.6 + 0.8 * z))
                 self.p.append((rng.uniform(-0.1, 1.1), rng.random(), max(1, laps), z, rng.uniform(0.4, 1.0)))
             else:
-                laps = max(1, int(rng.integers(1, 4) * (0.5 + 1.0 * z)))
-                self.p.append((rng.uniform(-0.05, 1.05), rng.random(), laps, z, rng.uniform(0.5, 1.0),
-                               rng.uniform(4, 22) * k, int(rng.integers(1, 4)), rng.random()))
+                # gentle snowfall: a far flake takes ~40 s to cross the window, a near one ~10 s. One drift per loop,
+                # fading in and out at the ends of its path so the loop never jumps (near flakes fade off-window)
+                v = 0.025 + 0.075 * z ** 1.3                    # window heights per second
+                self.p.append((rng.uniform(-0.05, 1.05), rng.random(), v, z, rng.uniform(0.5, 1.0),
+                               rng.uniform(5, 18 + 30 * z) * k, int(rng.integers(1, 3)), rng.random(),
+                               rng.random(), rng.uniform(0.6, 1.4)))
         self.wind, self.color = wind, np.array(color, np.float32)
 
     def apply(self, frame, n):
@@ -193,12 +196,24 @@ class Falling:
                          max(1, int(round((0.5 + 1.0 * z) * k))), cv2.LINE_AA)
             layer = cv2.GaussianBlur(layer, (0, 0), 0.8 * k)
         else:
-            for (x, ph, laps, z, b, sway, sc, sp) in self.p:
-                f = (ph + laps * p) % 1.0
-                y = f * (self.h * 1.1) - 0.05 * self.h
-                xx = x * self.w + sway * math.sin(2 * math.pi * (sc * p + sp)) + self.wind * y
-                r = (0.7 + 4.5 * z ** 2.2) * k
-                cv2.circle(layer, (int(xx), int(y)), max(1, int(round(r))), (0.45 + 0.5 * z) * b * (0.55 if z > 0.75 else 1), -1, cv2.LINE_AA)
+            L = self.N / self.fps                                # seconds per loop
+            for (x, ph, v, z, b, sway, sc, sp, ys, wob) in self.p:
+                u = (ph + p) % 1.0                               # this flake's place in its one drift per loop
+                d = v * L * self.h                                # how far it falls in that time (px)
+                if d > 1.05 * self.h:                             # near flake: start above the glass, end below it
+                    y0 = -0.05 * self.h - ys * (d - self.h)
+                else:                                             # far flake: anywhere, fading in and out softly
+                    y0 = -0.1 * d + ys * (self.h + 0.1 * d - 0.6 * d)
+                y = y0 + d * u
+                if y < -10 * k or y > self.h + 10 * k:
+                    continue
+                env = min(1.0, u / 0.12, (1 - u) / 0.12)
+                env = env * env * (3 - 2 * env)
+                xx = (x * self.w + sway * math.sin(2 * math.pi * (sc * p + sp)) * wob
+                      + self.wind * y * 0.6)
+                r = (0.7 + 4.0 * z ** 2.2) * k
+                cv2.circle(layer, (int(xx), int(y)), max(1, int(round(r))),
+                           env * (0.45 + 0.5 * z) * b * (0.55 if z > 0.75 else 1), -1, cv2.LINE_AA)
             layer = cv2.GaussianBlur(layer, (0, 0), 0.9 * k)
         a = (layer * self.mask[self.y0:self.y1, self.x0:self.x1])[..., None]
         reg = frame[self.y0:self.y1, self.x0:self.x1]

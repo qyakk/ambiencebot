@@ -343,9 +343,11 @@ def _make(p: dict, redo: str | None, ps: dict):
             if fit.get("windows") and fit.get("weather"):
                 args += ["--windows", ";".join(",".join(str(x) for x in b) for b in fit["windows"]),
                          "--weather", fit["weather"], "--rain-density", str(fit.get("rain_density", 1.0)),
-                         "--snow-count", str(fit.get("snow_count", 2600))]
+                         "--snow-count", str(fit.get("snow_count", 3200))]
                 if fit.get("glass_clean"):
                     args += ["--glass-clean", fit["glass_clean"]]
+            if fit.get("candles"):                  # candle/lantern flames [x, y_tip, y_wick] that should move
+                args += ["--candles", ";".join(",".join(str(v) for v in c) for c in fit["candles"])]
             run(["python", TOOLS / "composite_fire.py", *args, "--seconds", str(fit.get("seconds", 16)),
                  "--xfade", str(fit.get("xfade", 1.5)), "--start", str(fit.get("start", 30)),
                  "--size", f"{v['width']}x{v['height']}", "--fps", str(v["fps"]), "--seed", str(p["seed"] % 1000)])
