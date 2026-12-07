@@ -431,8 +431,10 @@ def command(issue: int, body: str, who: str):
         return gh.comment(issue, "That command works on a video's review issue.")
     d = project_dir(p["id"])
     if cmd == "/approve":
-        if p["status"] != "REVIEW" or not p.get("video_id"):
-            return gh.comment(issue, f"This video is {p['status']}, not waiting for review.")
+        moving = p["status"] == "SCHEDULED" and bool(args)       # /approve <time> on a scheduled video moves it
+        if (p["status"] != "REVIEW" and not moving) or not p.get("video_id"):
+            return gh.comment(issue, f"This video is {p['status']}, not waiting for review."
+                              + (" To move it, reply `/approve 2026-12-16 19:30` (ET)." if p["status"] == "SCHEDULED" else ""))
         tz = ZoneInfo(settings()["tz"])
         try:
             when = dt.datetime.strptime(" ".join(args[:2]), "%Y-%m-%d %H:%M").replace(tzinfo=tz) if args else next_slot(ps)
@@ -442,14 +444,15 @@ def command(issue: int, body: str, who: str):
             return gh.comment(issue, "That time has passed or is too close. Pick a time at least 30 minutes ahead.")
         youtube.schedule(p["video_id"], iso(when))
         pl = settings()["youtube"].get("playlists", {}).get(scenes.concept(p["concept"])["pillar"])
-        if pl:
+        if pl and not moving:
             youtube.add_to_playlist(p["video_id"], pl)
         p.update(status="SCHEDULED", publish_at=iso(when), approved_by=who)
         pub = load("published_hashes.json", {})
         pub[p["id"]] = p.get("dhash", [])
         save("published_hashes.json", pub)
         save_projects(ps)
-        return gh.close(issue, f"Scheduled for **{when:%a %b %d, %H:%M} ET**. It stays private until then.")
+        return gh.close(issue, f"{'Moved to' if moving else 'Scheduled for'} **{when:%a %b %d, %H:%M} ET**. "
+                               "It stays private until then.")
     if cmd == "/reject":
         if p.get("video_id"):
             youtube.delete(p["video_id"])
