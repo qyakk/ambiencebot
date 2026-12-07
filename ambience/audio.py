@@ -42,7 +42,7 @@ PROFILES = {
                    "target": -24, "words": ["rain", "wind", "distant thunder", "a crackling fire"]},
     "space": {"beds": [("engine", 0), ("brown", -5), ("room", -18)], "events": [],
               "target": -24, "words": ["deep engine hum", "soft brown noise"]},
-    "snow_fire": {"beds": [("fire", 0), ("wind", -16), ("room", -16)], "events": [("pops", 5, (-14, -8), 2)],
+    "snow_fire": {"beds": [("fire", 0), ("wind", -12), ("room", -16)], "events": [("pops", 5, (-14, -8), 2)],
                   "target": -23, "words": ["crackling fire", "soft winter wind"]},
 }
 PROCEDURAL = {"room", "wind", "rain-distant", "snow", "engine", "brown"}   # beds we can synthesize (no recording)
