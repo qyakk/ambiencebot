@@ -18,7 +18,11 @@ REAL = ("Ultra-realistic photograph taken on a full-frame cinema camera with a 3
 WINDOWS = ("The window glass is large, clean and unobstructed by curtains, so the weather outside is clearly visible "
            "through it.")
 COMMONS = {"rain-cabin-bedroom": f"{REAL} {WINDOWS}", "snowed-in-loft": f"{REAL} {WINDOWS}",
-           "thunderstorm-hearth": f"{REAL} {WINDOWS}"}
+           "thunderstorm-hearth": f"{REAL} {WINDOWS}", "wizard-tower": f"{REAL} {WINDOWS}",
+           "rainy-penthouse": f"{REAL} {WINDOWS}", "blizzard-cabin": f"{REAL} {WINDOWS}",
+           "orbital-quarters": REAL.replace("at night: natural", "in deep space: natural").replace(
+               "against cold blue night outside", "against the black of space outside") +
+           " The window shows only black space and many small sharp stars: no planet, no moon, no nebula, no ships."}
 
 THEMES = {
     "rain-cabin-bedroom": [
@@ -73,6 +77,66 @@ THEMES = {
          "A large timber cabin bedroom at night in a thunderstorm: a big bed with heavy blankets, a stone fireplace with "
          "a crackling fire facing the bed, and tall windows along the far wall with rain streaming down the glass and "
          "storm-dark pines thrashing outside. Rugs on wide plank floors, a lantern on the nightstand, deep shadows."),
+    ],
+    "wizard-tower": [
+        ("Arched windows in the storm",
+         "The round top room of an old stone tower on a stormy night. Three tall pointed-arch windows with thin iron "
+         "leading look out on rain-swept dark mountains and a churning sky. A stone hearth with a log fire on the left, "
+         "an oak desk with candles, plain leather-bound books with no titles, a brass astrolabe, rolled maps, a sleeping "
+         "armchair with a wool throw. Candlelight and firelight against the cold storm, deep shadows in the vaulted roof."),
+        ("Bed in the tower",
+         "A wizard's bedchamber at the top of a stone tower during a storm: a heavy four-poster bed with dark velvet "
+         "curtains drawn back, a large round window behind it with rain running down the glass and storm clouds over a "
+         "black forest far below, a stone fireplace with a log fire, candles in iron holders, shelves of plain jars."),
+        ("Reading nook by the rain",
+         "A deep stone window alcove in an ancient tower library at night: a cushioned seat with blankets, a tall "
+         "pointed-arch window streaming with rain over dark hills, stacks of plain leather books, a glowing lantern, and "
+         "beside the alcove a stone fireplace with a gentle fire. Warm gold light, cold blue storm."),
+    ],
+    "rainy-penthouse": [
+        ("Sofa above the city",
+         "A dark modern penthouse living room high above a big city on a rainy night: a deep low sofa with soft "
+         "blankets faces a wall of floor-to-ceiling windows, rain streaming down the glass, the city far below a soft "
+         "blur of amber and white lights through the wet glass and low cloud. One warm floor lamp, a book on a side "
+         "table, a rug, polished concrete floor, everything else in shadow."),
+        ("Bed by the glass",
+         "A minimalist penthouse bedroom at night in heavy rain: a large bed with grey linen faces tall windows, "
+         "raindrops and streaks on the glass, the night city glowing out of focus far below with tall towers fading "
+         "into cloud. A dim bedside lamp, dark wood floor, deep shadows."),
+        ("Reading chair in the rain",
+         "A corner of a penthouse library at night: a leather reading chair and a small brass lamp beside two huge "
+         "windows meeting at the corner, rain on the glass, a vast city of soft blurred lights below under low cloud. "
+         "Shelves of plain books, a blanket over the chair, warm lamp light against the cold wet city."),
+    ],
+    "blizzard-cabin": [
+        ("Bed facing the blizzard",
+         "Inside a small log cabin bedroom during a blizzard at night. The view is from the bed: thick wool blankets "
+         "and pillows in the foreground, then a big multi-pane window full of driving snow and snow-buried pines in "
+         "blue darkness. Snow piled on the outside sill. In the right corner a small stone fireplace with a glowing log "
+         "fire, an oil lamp on the nightstand, warm firelight on the log walls."),
+        ("Armchair by the snowy window",
+         "A cozy log cabin room in a snowstorm at night: a worn armchair with a knit blanket beside a large window of "
+         "heavy falling snow and a white forest, a stone fireplace with a log fire on the left, a stack of firewood, a "
+         "lantern, snowshoes on the wall. Warm amber light inside, cold blue snow outside."),
+        ("Loft bed and stove",
+         "A cabin sleeping loft in a blizzard: a low bed under the roof beams, a wide window at the gable end packed "
+         "with swirling snow and dark pines, a small cast-iron wood stove glowing below the window, quilts, a candle, "
+         "deep shadows."),
+    ],
+    "orbital-quarters": [
+        ("Bunk by the star window",
+         "A quiet sleeping cabin on a space station. A neat bunk with grey blankets and a pillow in the foreground "
+         "faces a wide curved window showing deep black space full of small sharp stars. Soft amber reading light from "
+         "a small lamp, brushed metal and pale panels, a mug and a closed paper book on a fold-out shelf, cables "
+         "neatly clipped along the wall. Calm, dim, believable near-future design."),
+        ("Lounge window in orbit",
+         "A dim observation lounge on a space station at night-cycle: a low padded bench with a blanket faces a huge "
+         "window of black space and countless small stars. Warm amber floor strips, brushed steel, a plant in a pot, "
+         "two mugs on a small table. Realistic near-future interior, quiet and still."),
+        ("Captain's cabin",
+         "A small private cabin on a long-haul starship: a wide window of black space and sharp stars above a built-in "
+         "bed with a heavy blanket, a desk with a warm desk lamp and a paper notebook, worn metal surfaces, soft "
+         "indirect amber light. Realistic and lived-in, no screens."),
     ],
     "christmas-fireplace": [
         ("Arched stone hearth",

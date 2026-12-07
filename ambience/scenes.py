@@ -21,6 +21,18 @@ CONCEPTS = [
     {"code": "ST-05", "pillar": "Storm Watch", "place": "The Thunderstorm Hearth Room", "template": "fireplace",
      "sound": "storm_fire", "effect": "rain", "seed": "a hearth room in a storm, a leather armchair by a big stone "
      "fireplace, rain streaming down a tall arched window"},
+    {"code": "OR-04", "pillar": "Old Realms", "place": "The Wizard's Tower", "template": "fireplace",
+     "sound": "storm_fire", "effect": "rain", "seed": "the top room of an old stone tower in a storm: tall arched "
+     "windows, rain on the glass, candles, a hearth fire, books and brass instruments"},
+    {"code": "CI-01", "pillar": "City Nights", "place": "The Rainy City Penthouse", "template": "rain_room",
+     "sound": "rain", "effect": "rain", "seed": "a dark penthouse high above a city at night, floor-to-ceiling windows "
+     "streaming with rain, the city lights blurred far below, a low lamp and a deep sofa"},
+    {"code": "SN-07", "pillar": "Snowbound", "place": "The Blizzard Cabin Bedroom", "template": "fireplace",
+     "sound": "snow_fire", "effect": "snow", "seed": "a log cabin bedroom in a blizzard, the bed facing a big window "
+     "of driving snow, a small stone fireplace glowing beside it", "months": [11, 12, 1, 2]},
+    {"code": "SP-01", "pillar": "Far Out", "place": "The Orbital Quarters", "template": "rain_room",
+     "sound": "space", "effect": "dust", "seed": "a quiet sleeping cabin on a space station, a wide window of slowly "
+     "drifting stars, soft amber reading light, a bunk with grey blankets"},
     {"code": "HE-01", "pillar": "Hearths", "place": "The Ferryman's Cabin", "template": "fireplace", "sound": "fireplace",
      "effect": "embers", "seed": "a small log cabin by a frozen river, a stone fireplace, the third night of a snowstorm",
      "months": [10, 11, 12, 1, 2, 3]},

@@ -8,8 +8,8 @@ BANNED = re.compile(r"real (4k )?footage|filmed|shot on|recorded live|not ai|100
                     r"immerse|journey|embark|tapestry|sanctuary|unwind", re.I)
 HEADLINE = {"fireplace": "Fireplace", "rain": "Rain", "storm": "Rain and Thunder", "snowstorm": "Snowstorm",
             "tavern": "Tavern Hearth", "rain_fire": "Rain and Fireplace", "storm_fire": "Thunderstorm and Fireplace",
-            "snow_fire": "Snowfall and Fireplace"}
-HASHTAG = {"storm": "thunderstorm", "rain_fire": "rain", "storm_fire": "thunderstorm", "snow_fire": "fireplace"}
+            "snow_fire": "Snowfall and Fireplace", "space": "Spaceship"}
+HASHTAG = {"storm": "thunderstorm", "rain_fire": "rain", "storm_fire": "thunderstorm", "snow_fire": "fireplace", "space": "space"}
 TAGS = {"fireplace": ["fireplace", "crackling fire", "fireplace sounds", "cozy fireplace", "fireplace ambience"],
         "rain": ["rain sounds", "rain on window", "rain for sleep", "rainy night", "rain ambience"],
         "storm": ["thunderstorm", "rain and thunder", "storm sounds", "thunder for sleep"],
@@ -18,7 +18,8 @@ TAGS = {"fireplace": ["fireplace", "crackling fire", "fireplace sounds", "cozy f
         "rain_fire": ["rain sounds", "rain on window", "fireplace", "rain and fireplace", "cozy cabin", "4k ambience"],
         "storm_fire": ["thunderstorm", "rain and thunder", "fireplace", "storm sounds for sleep", "cozy cabin",
                        "4k ambience"],
-        "snow_fire": ["fireplace", "snowfall", "winter ambience", "cozy cabin", "christmas ambience", "4k ambience"]}
+        "snow_fire": ["fireplace", "snowfall", "winter ambience", "cozy cabin", "christmas ambience", "4k ambience"],
+        "space": ["space ambience", "spaceship ambience", "brown noise", "sleep sounds", "deep space", "4k ambience"]}
 
 
 def _hours(sec: int) -> str:

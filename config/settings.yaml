@@ -29,7 +29,7 @@ llm:
 ideas_per_batch: 10
 concept_cooldown_days: 21
 min_axis_difference: 2
-max_review_open: 3                   # stop producing when this many videos wait for your review
+max_review_open: 7                   # stop producing when this many videos wait for your review
 
 # Titles and descriptions are also published in these languages (YouTube shows each viewer their own).
 # "a|b" = use a, or b if YouTube calls it that. The videos have no speech, so there is nothing to subtitle.

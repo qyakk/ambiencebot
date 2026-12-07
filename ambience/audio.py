@@ -40,10 +40,13 @@ PROFILES = {
                   "target": -23, "words": ["rain on the window", "a crackling wood fire"]},
     "storm_fire": {"beds": [("storm", 0), ("fire", -8)], "events": [("thunder", 0.15, (-6, -2), 120)],
                    "target": -24, "words": ["rain", "wind", "distant thunder", "a crackling fire"]},
+    "space": {"beds": [("engine", 0), ("brown", -5), ("room", -18)], "events": [],
+              "target": -24, "words": ["deep engine hum", "soft brown noise"]},
     "snow_fire": {"beds": [("fire", 0), ("wind", -16), ("room", -16)], "events": [("pops", 5, (-14, -8), 2)],
                   "target": -23, "words": ["crackling fire", "soft winter wind"]},
 }
-PROCEDURAL = {"room", "wind", "rain-distant", "snow"}   # secondary beds we can synthesize when none are recorded
+PROCEDURAL = {"room", "wind", "rain-distant", "snow", "engine", "brown"}   # beds we can synthesize (no recording)
+SYNTH_MAIN = {"engine", "brown"}     # a spaceship's hum and brown noise ARE synthetic sounds: fine as the main bed
 
 
 # ---------------------------------------------------------------- ledger
@@ -202,14 +205,15 @@ def _procedural(category: str, seconds: int, out: Path) -> Path:
     """Wind, room tone, distant rain or snow hiss: filtered noise with slow movement (never a pure tone)."""
     rng = np.random.default_rng(abs(hash(category)) % 2**32)
     sr, n = 48000, seconds * 48000
-    lp = {"room": 0.0015, "wind": 0.004, "rain-distant": 0.06, "snow": 0.12}[category]
+    lp = {"room": 0.0015, "wind": 0.004, "rain-distant": 0.06, "snow": 0.12, "engine": 0.0009, "brown": 0.02}[category]
     from scipy.signal import lfilter
     chans = []
     for _ in range(2):
         noise = rng.normal(0, 1, n).astype(np.float32)
         y = lfilter([lp], [1, -(1 - lp)], noise).astype(np.float32)   # one-pole low-pass
         t = np.arange(n) / sr
-        mod = 0.65 + 0.35 * np.sin(2 * np.pi * rng.uniform(0.01, 0.04) * t + rng.uniform(0, 6))
+        depth = 0.12 if category in SYNTH_MAIN else 0.35               # a ship's hum barely breathes
+        mod = (1 - depth) + depth * np.sin(2 * np.pi * rng.uniform(0.01, 0.04) * t + rng.uniform(0, 6))
         y = y * mod
         chans.append(y / (np.abs(y).max() + 1e-9) * 0.5)
     st = np.stack(chans, 1).astype(np.float32)
@@ -229,7 +233,7 @@ def choose(profile: str, lib_dir: Path, seed: int) -> tuple[dict, list[dict]]:
     for i, (cat, gain) in enumerate(p["beds"]):
         cands = [r for r in rows if r["role"] == "bed" and r["category"] == cat]
         if not cands:
-            if i == 0:
+            if i == 0 and cat not in SYNTH_MAIN:
                 raise Stop(f"No verified **{cat}** recording yet. Upload one to the vault's audio-inbox release "
                            f"(e.g. `{cat}.m4a`, 3-10 minutes), then reply `/verify` on the audio issue.")
             if cat in PROCEDURAL:
