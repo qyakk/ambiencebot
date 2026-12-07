@@ -21,6 +21,10 @@ CONCEPTS = [
     {"code": "ST-05", "pillar": "Storm Watch", "place": "The Thunderstorm Hearth Room", "template": "fireplace",
      "sound": "storm_fire", "effect": "rain", "seed": "a hearth room in a storm, a leather armchair by a big stone "
      "fireplace, rain streaming down a tall arched window"},
+    {"code": "XM-05", "pillar": "Christmas", "place": "Santa's Workshop", "template": "fireplace",
+     "sound": "snow_fire", "effect": "snow", "seed": "Santa's toy workshop at the North Pole late at night: workbenches "
+     "of half-made wooden toys, ribbons and presents, a stone fireplace, tall windows of falling snow",
+     "months": [11, 12]},
     {"code": "OR-04", "pillar": "Old Realms", "place": "The Wizard's Tower", "template": "fireplace",
      "sound": "storm_fire", "effect": "rain", "seed": "the top room of an old stone tower in a storm: tall arched "
      "windows, rain on the glass, candles, a hearth fire, books and brass instruments"},

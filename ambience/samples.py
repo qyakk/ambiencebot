@@ -20,6 +20,8 @@ WINDOWS = ("The window glass is large, clean and unobstructed by curtains, so th
 COMMONS = {"rain-cabin-bedroom": f"{REAL} {WINDOWS}", "snowed-in-loft": f"{REAL} {WINDOWS}",
            "thunderstorm-hearth": f"{REAL} {WINDOWS}", "wizard-tower": f"{REAL} {WINDOWS}",
            "rainy-penthouse": f"{REAL} {WINDOWS}", "blizzard-cabin": f"{REAL} {WINDOWS}",
+           "santa-workshop": f"{REAL} {WINDOWS} No elves, no Santa, no reindeer, no faces on any toy or doll, no "
+                             "writing on labels, lists or signs.",
            "orbital-quarters": REAL.replace("at night: natural", "in deep space: natural").replace(
                "against cold blue night outside", "against the black of space outside") +
            " The window shows only black space and many small sharp stars: no planet, no moon, no nebula, no ships."}
@@ -77,6 +79,26 @@ THEMES = {
          "A large timber cabin bedroom at night in a thunderstorm: a big bed with heavy blankets, a stone fireplace with "
          "a crackling fire facing the bed, and tall windows along the far wall with rain streaming down the glass and "
          "storm-dark pines thrashing outside. Rugs on wide plank floors, a lantern on the nightstand, deep shadows."),
+    ],
+    "santa-workshop": [
+        ("Workbenches and the hearth",
+         "Santa's workshop at the North Pole late on a snowy night, everyone gone to bed. Long old wooden workbenches "
+         "covered with half-finished hand-carved wooden toys: rocking horses, toy trains, sailboats, spinning tops, "
+         "tin soldiers, carving tools, curls of wood shavings, spools of red and gold ribbon, stacks of wrapped "
+         "presents. A big stone fireplace with a log fire on the right, a tall Christmas tree with warm lights, garlands "
+         "of pine and warm string lights along the timber beams. Tall frosted multi-pane windows at the back with heavy "
+         "snow falling over a snowy pine forest and a few warm cabin lights far away."),
+        ("Toy shelves by the window",
+         "A cozy corner of Santa's toy workshop on a snowy night: wall shelves full of finished wooden toys and "
+         "dolls with plain blank faces, a carpenter's bench with a half-painted toy train, paint pots and brushes, a "
+         "big wingback armchair with a red wool blanket next to a crackling stone fireplace, stockings on the mantel, "
+         "and a large arched window of falling snow over snow-covered workshop roofs and pine trees. Warm golden light, "
+         "cold blue snow outside."),
+        ("Wrapping room",
+         "The gift-wrapping room of Santa's workshop at night: a long table with rolls of red, green and gold paper, "
+         "ribbons, bows and piles of wrapped presents, big sacks of gifts by the door, a wooden sleigh-shaped toy "
+         "chest, lanterns and candles, a small cast-iron stove glowing in the corner, and tall windows full of falling "
+         "snow and a snowy forest in blue night light. Warm, magical, quiet, still."),
     ],
     "wizard-tower": [
         ("Arched windows in the storm",
