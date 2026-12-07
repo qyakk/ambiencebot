@@ -148,7 +148,8 @@ def intake() -> list[dict]:
             side = json.loads((repo_inbox / f"{Path(name).stem}.json").read_text())
         parts = re.split(r"[-_ ]+", stem)
         source = "cc0" if "cc0" in parts else "own"
-        cat_parts = [p for p in parts if p not in ("cc0", "own", "bed", "event")]
+        # a trailing number is just a second file of the same sound (wind-cc0-2.flac is still "wind")
+        cat_parts = [p for p in parts if p not in ("cc0", "own", "bed", "event") and not p.isdigit()]
         category = "-".join(cat_parts) or "misc"
         role = "event" if (cat_parts and cat_parts[0] in EVENT_CATS) or "event" in parts else "bed"
         if where == "release":
